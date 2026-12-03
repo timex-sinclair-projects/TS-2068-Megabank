@@ -62,6 +62,17 @@ battery check and the memory test; 4 starts with chunks 0-1 unlocked.
 
 ## Build and flash
 
+**From a browser:** the [web installer](../../installer/README.md)
+(<https://timex-sinclair-projects.github.io/TS-2068-Megabank/>) installs the
+latest release over USB from Chrome or Edge. **By hand:** each
+[release](https://github.com/timex-sinclair-projects/TS-2068-Megabank/releases)
+(tag `controller-vN`, N = `VERSION`) has `megabank.uf2`: hold BOOTSEL, press
+RUN, drag it onto the RP2350 drive (or `u` on the console instead of the
+buttons). Pushing a `controller-vN` tag builds and publishes the release
+(`.github/workflows/firmware.yml`).
+
+To build it yourself:
+
 ```bash
 export PICO_SDK_PATH=~/pico/pico-sdk
 export PICO_TOOLCHAIN_PATH=~/pico/arm-gnu-toolchain-13.3.rel1-darwin-arm64-arm-none-eabi

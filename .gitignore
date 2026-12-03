@@ -15,3 +15,6 @@ hardware/*.json
 # OS / editors
 .DS_Store
 __pycache__/
+
+# The installer serves the release UF2 CI copies in (tested locally by hand)
+installer/firmware/

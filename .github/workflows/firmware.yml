@@ -1,0 +1,162 @@
+# The controller firmware (firmware/controller) and its web installer
+# (installer/).
+#
+#   build    every push to main or a tag, and every PR that touches the
+#            firmware or the installer: megabank.uf2 as an
+#            artifact.
+#   release  a tag controller-vN: checks VERSION in main.c is N, then makes
+#            (or updates) the GitHub release with megabank.uf2 attached.
+#   pages    main, or by hand: the installer, with the latest
+#            release's UF2 beside it in firmware/, on GitHub Pages. The page
+#            can't fetch the UF2 from the release itself (release downloads
+#            send no CORS headers), so it serves its own copy.
+#
+# The toolchain is the one the boards were tested with: Arm GNU 13.3.rel1 and
+# Pico SDK 2.1.1. A different compiler is a change to test on a board first.
+
+name: Controller firmware
+
+on:
+  push:
+    branches: [main]
+    tags: ['controller-v*']
+  pull_request:
+    paths: ['firmware/**', 'installer/**', '.github/workflows/firmware.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  ARM_VERSION: 13.3.rel1
+  PICO_SDK_TAG: 2.1.1
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: ARM toolchain (cached)
+        id: arm
+        uses: actions/cache@v4
+        with:
+          path: ~/arm-gnu-toolchain
+          key: arm-gnu-toolchain-${{ env.ARM_VERSION }}-x86_64
+
+      - name: Download the toolchain (cache miss)
+        if: steps.arm.outputs.cache-hit != 'true'
+        run: |
+          base=https://developer.arm.com/-/media/Files/downloads/gnu/$ARM_VERSION/binrel
+          name=arm-gnu-toolchain-$ARM_VERSION-x86_64-arm-none-eabi.tar.xz
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 5 --retry-all-errors -o "$name" "$base/$name"
+          curl -fsSL --retry 5 --retry-all-errors -o "$name.sha256asc" "$base/$name.sha256asc"
+          sha256sum -c "$name.sha256asc"
+          mkdir -p ~/arm-gnu-toolchain
+          tar xJf "$name" -C ~/arm-gnu-toolchain --strip-components=1
+          rm -rf ~/arm-gnu-toolchain/share/doc "$name"
+
+      - name: Pico SDK (cached)
+        id: sdk
+        uses: actions/cache@v4
+        with:
+          path: ~/pico-sdk
+          key: pico-sdk-${{ env.PICO_SDK_TAG }}
+
+      - name: Fetch the Pico SDK (cache miss)
+        if: steps.sdk.outputs.cache-hit != 'true'
+        run: |
+          git clone --depth 1 --branch "$PICO_SDK_TAG" https://github.com/raspberrypi/pico-sdk ~/pico-sdk
+          git -C ~/pico-sdk submodule update --init --depth 1 lib/tinyusb
+
+      - name: Build
+        run: |
+          export PICO_SDK_PATH=~/pico-sdk PICO_TOOLCHAIN_PATH=~/arm-gnu-toolchain
+          cmake -S firmware/controller -B build -DCMAKE_BUILD_TYPE=Release
+          make -C build -j"$(nproc)" megabank
+          ls -l build/megabank.uf2
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: megabank-uf2
+          path: build/megabank.uf2
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/controller-v')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: megabank-uf2
+      - name: The tag matches VERSION
+        run: |
+          want="${GITHUB_REF_NAME#controller-v}"
+          have=$(sed -n 's/^#define VERSION *\([0-9]*\).*/\1/p' firmware/controller/main.c)
+          if [ "$want" != "$have" ]; then
+            echo "::error::tag $GITHUB_REF_NAME but main.c has VERSION $have"
+            exit 1
+          fi
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" megabank.uf2 --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" megabank.uf2 \
+              --title "Megabank controller ${GITHUB_REF_NAME#controller-}" \
+              --notes "Controller firmware VERSION ${GITHUB_REF_NAME#controller-v}. Install it from the web installer, or hold BOOTSEL, press RUN and drag megabank.uf2 onto the RP2350 drive."
+          fi
+      # The github-pages environment deploys only from main, so the page is
+      # redeployed by a run on main (which serves the newest release). A
+      # workflow_dispatch is the one event GITHUB_TOKEN may start.
+      - name: Redeploy the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run firmware.yml --ref main
+
+  pages:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: The installer and the latest release's UF2
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(gh release list --exclude-drafts --exclude-pre-releases --json tagName \
+                  --jq '[.[] | select(.tagName | startswith("controller-v"))][0].tagName')
+          if [ -z "$tag" ] || [ "$tag" = null ]; then
+            echo "::error::no controller-v* release to serve"
+            exit 1
+          fi
+          mkdir -p site
+          cp -R installer/. site/
+          rm -rf site/firmware && mkdir site/firmware
+          gh release download "$tag" --pattern megabank.uf2 --dir site/firmware
+          date=$(gh release view "$tag" --json publishedAt --jq '.publishedAt[0:10]')
+          url=$(gh release view "$tag" --json url --jq .url)
+          printf '{"tag":"%s","version":%s,"date":"%s","url":"%s"}\n' \
+            "$tag" "${tag#controller-v}" "$date" "$url" > site/firmware/version.json
+          cat site/firmware/version.json
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deploy
+        uses: actions/deploy-pages@v4

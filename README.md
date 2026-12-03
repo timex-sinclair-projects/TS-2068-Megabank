@@ -27,6 +27,10 @@ and `tpi:ram alloc`. The [specification](docs/spec.md) has the design and
 every result; the board's KiCad project (on the TS-Pico v3's form factor)
 is in [hardware/](hardware/README.md), and the controller's firmware in
 [firmware/controller/](firmware/controller/README.md).
+The controller's firmware is on the
+[releases](https://github.com/timex-sinclair-projects/TS-2068-Megabank/releases)
+page, and the [web installer](https://timex-sinclair-projects.github.io/TS-2068-Megabank/)
+puts it on a board from Chrome or Edge ([installer/](installer/README.md)).
 
 ![The Megabank card, rendered from the routed KiCad board: the RP2350B controller in the middle, the two 2 MB SRAMs on the right, the CR2032 battery on the left, the bus buffers over the gold fingers](docs/images/megabank-top.png)
 

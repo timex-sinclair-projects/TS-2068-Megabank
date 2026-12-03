@@ -1,0 +1,38 @@
+/* The Megabank firmware installer. Palette after the TS-Pico web updater's. */
+:root {
+  --ink: #15181d; --muted: #5c6573; --bg: #fff; --panel: #f5f7fa; --border: #e2e6ec;
+  --accent: #d6273e; --accent-hover: #b81f33; --link: #1f6fd6;
+  --ok: #1a7f37; --warn: #9a6700; --error: #cf222e;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --ink: #e6e8eb; --muted: #9aa3ae; --bg: #121417; --panel: #1b1e23; --border: #2c3138;
+    --link: #6aa8ff; --ok: #4ac26b; --warn: #d4a72c; --error: #ff6b6b; }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+.wrap { max-width: 760px; margin: 0 auto; padding: 0 20px; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { border-bottom: 4px solid var(--accent); margin-bottom: 1.5rem; }
+header h1 { margin: 1.25rem 0 .25rem; font-size: 1.7rem; }
+.lede { margin-top: 0; color: var(--muted); }
+section { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+  padding: .25rem 1.25rem 1rem; margin-bottom: 1rem; }
+h2 { font-size: 1.15rem; display: flex; align-items: center; gap: .6rem; }
+.n { display: inline-grid; place-items: center; width: 1.7rem; height: 1.7rem; border-radius: 50%;
+  background: var(--accent); color: #fff; font-size: .95rem; }
+.choice { display: block; margin: .3rem 0; }
+button { font: inherit; padding: .45rem 1rem; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--ink); cursor: pointer; margin-right: .4rem; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.primary:hover:not(:disabled) { background: var(--accent-hover); }
+button:disabled { opacity: .5; cursor: default; }
+progress { width: 100%; height: 1rem; }
+#log { padding-left: 1.4rem; font-size: .95rem; }
+.muted { color: var(--muted); }
+.ok { color: var(--ok); }
+.warn { color: var(--warn); }
+.error { color: var(--error); }
+footer { font-size: .85rem; padding: 1rem 20px 2rem; }
