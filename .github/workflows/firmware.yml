@@ -6,7 +6,7 @@
 #            artifact.
 #   release  a tag controller-vN: checks VERSION in main.c is N, then makes
 #            (or updates) the GitHub release with megabank.uf2 attached.
-#   pages    main, a release tag, or by hand: the installer, with the latest
+#   pages    main, or by hand: the installer, with the latest
 #            release's UF2 beside it in firmware/, on GitHub Pages. The page
 #            can't fetch the UF2 from the release itself (release downloads
 #            send no CORS headers), so it serves its own copy.
@@ -88,6 +88,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write
+      actions: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
@@ -112,14 +113,17 @@ jobs:
               --title "Megabank controller ${GITHUB_REF_NAME#controller-}" \
               --notes "Controller firmware VERSION ${GITHUB_REF_NAME#controller-v}. Install it from the web installer, or hold BOOTSEL, press RUN and drag megabank.uf2 onto the RP2350 drive."
           fi
+      # The github-pages environment deploys only from main, so the page is
+      # redeployed by a run on main (which serves the newest release). A
+      # workflow_dispatch is the one event GITHUB_TOKEN may start.
+      - name: Redeploy the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run firmware.yml --ref main
 
   pages:
-    needs: [build, release]
-    # release is skipped except on a tag; run anyway unless something failed.
-    if: >-
-      always() && needs.build.result == 'success' && needs.release.result != 'failure' &&
-      github.event_name != 'pull_request' &&
-      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/controller-v'))
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
       contents: read
