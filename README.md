@@ -53,6 +53,14 @@ the TS-Pico v3. Underside: [docs/images/megabank-bottom.png](docs/images/megaban
   gives 37 on ROM 2.5. The ROM finds the board at switch-on, and runs the
   same with or without it.
 
+## Buttons and switch
+
+| Control | Where | What it does |
+|---|---|---|
+| **RUN** (SW3) | Top edge | Restarts the board's controller (the RP2350B). The RAM disk is kept: its SRAM is on the battery, and writes are blocked until the firmware is running again. |
+| **BOOTSEL** (SW4) | Top edge | Hold it while pressing RUN to put the controller in its bootloader, as an RP2350 drive over the USB-C port, to load new firmware ([firmware/controller/](firmware/controller/README.md)). `u` on the controller's console does the same. |
+| **WP** (SW5), slide | Right edge | Write protect. On, the board drops every write to its memory, and the RAM disk is read-only: `SAVE "r:"` and the rest refuse. `SAVE "tpi:ram"` shows which way it is set. |
+
 ## Trying it
 
 ```
