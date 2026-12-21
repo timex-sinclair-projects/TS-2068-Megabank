@@ -1,9 +1,9 @@
 ; Megabank controller: the bus programs (docs/spec.md, "The controller").
 ;
 ; The board's data path is hardware: on a memory cycle the bytes go between
-; the SRAM and the Z80 through U3, whose direction follows /RD. The controller
-; only decides, per cycle, whether to answer (/BE and U3's enable, `be`) and
-; which page the SRAM sees (`page`), and it answers IN/OUT at FCh/FDh (`io`).
+; the memory (SRAM, or PSRAM on revision 2) and the Z80 through U3, whose
+; direction follows /RD. The controller only decides, per cycle, whether to
+; answer (/BE and U3's enable, `be`) and which page the memory sees (`page`), and it answers IN/OUT at FCh/FDh (`io`).
 ;
 ; PIO0 (GPIO base 0): `be` at offset 0 (its chunk table must be instructions
 ; 0-7), `io` at offset 16. Both side-set GP26 nDOE; `be` also GP27 BE_REQ.
@@ -93,8 +93,9 @@ public done:
 ; page (PIO1, GPIO base 16): on each memory cycle that isn't a refresh, push
 ; the address of the chunk's entry in the page table (X holds the table's
 ; address >> 5); a DMA chain reads the entry back into the TX FIFO. The entry
-; goes out on GP28-GP38: nCE1_0, nCE1_1, PA13-PA20, WINH. When /MREQ rises,
-; all eleven go high: both SRAMs deselected, Z80 writes inhibited.
+; goes out on GP28-GP38: nCE1_0, nCE1_1, PA13-PA20, WINH (revision 2: nCE,
+; PA21, PA13-PA20, WINH). When /MREQ rises, all eleven go high: the memory
+; deselected, Z80 writes inhibited.
 ;
 ; in_base GP16 (pin 0-2 A15-A13, pin 3 /MREQ); jmp pin GP23 (/RFSH);
 ; out_base GP28, 11 pins. ISR shifts left, OSR right.

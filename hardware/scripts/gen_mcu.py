@@ -19,12 +19,14 @@ or GPIO16, so everything both programs need sits in GPIO16-31:
   GPIO19-25  nMREQ_L nIORQ_L nRD_L nWR_L nRFSH_L nM1_L nRESET_L            both
   GPIO26     nDOE          data buffer enable (R2 pull-up)                 both
   GPIO27     BE_REQ        to U5 -> /BE (R1 pull-down)                     both
-  GPIO28-29  nCE1_0/1      SRAM chip enables (R10/R11 pull-downs)          window 16
-  GPIO30-37  PA13-PA20     page bits, contiguous after the ~CE1s           window 16
+  GPIO28     nCE           PSRAM chip enable (R10 pull-up)                 window 16
+  GPIO29     PA21          page bit 8 (revision 1: the second chip's ~CE1) window 16
+  GPIO30-37  PA13-PA20     page bits 0-7                                   window 16
   GPIO38     WINH          write inhibit (R12 pull-up)                     window 16
   GPIO39     nWP           write-protect switch, low = protected (internal pull-up)
-  GPIO40     BAT_ADC       ADC0
-  GPIO41     BAT_EN
+  GPIO40     -             spare (revision 1: BAT_ADC)
+  GPIO41     REV2          board revision strap: R55 pull-up = revision 2 (PSRAM);
+                           revision 1 has BAT_EN here, pulled down
   GPIO42     nBE_L         /BE read back
   GPIO43     nINT_L        /INT, through U7                                window 16
   GPIO44     nNMI_L        /NMI, through U7                                window 16
@@ -54,9 +56,9 @@ GPIO = {
     16: ("BA13", IN), 17: ("BA14", IN), 18: ("BA15", IN),
     19: ("nMREQ_L", IN), 20: ("nIORQ_L", IN), 21: ("nRD_L", IN), 22: ("nWR_L", IN),
     23: ("nRFSH_L", IN), 24: ("nM1_L", IN), 25: ("nRESET_L", IN),
-    26: ("nDOE", OUT), 27: ("BE_REQ", OUT), 28: ("nCE1_0", OUT), 29: ("nCE1_1", OUT),
+    26: ("nDOE", OUT), 27: ("BE_REQ", OUT), 28: ("nCE", OUT), 29: ("PA21", OUT),
     **{30 + i: (f"PA{13 + i}", OUT) for i in range(8)},
-    38: ("WINH", OUT), 39: ("nWP", IN), 40: ("BAT_ADC", BI), 41: ("BAT_EN", OUT), 42: ("nBE_L", IN),
+    38: ("WINH", OUT), 39: ("nWP", IN), 41: ("REV2", IN), 42: ("nBE_L", IN),
     43: ("nINT_L", IN), 44: ("nNMI_L", IN), 45: ("NMI_REQ", OUT),
 }
 TEST = {46: "GP46", 47: "GP47"}          # spare, brought out to TP4/TP5
@@ -195,6 +197,11 @@ def main():
         T = s.place("Connector:TestPoint", ref, net, TP_FP, 100 + 15 * k, 250)
         s.label(net, T.pin("1"))
     s.text("TP4/TP5: spare GPIO46/47, for bench experiments (a second controller's handshake).", 90, 262, 1.5)
+
+    # ---- revision strap -----------------------------------------------------------------
+    R55 = s.place("Device:R", "R55", "10k", R0603, 150, 250)
+    s.glabel("REV2", R55.pin("1"), OUT); s.label("+3V3", R55.pin("2"))
+    s.text("R55: GPIO41 pulled up marks revision 2 (one PSRAM, no battery). On revision 1 GPIO41 is BAT_EN, pulled down.", 130, 262, 1.5)
 
     s.write()
     print("wrote mcu.kicad_sch")

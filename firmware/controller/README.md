@@ -54,11 +54,19 @@ re-running the boot XIP setup, which puts the flash back on the boot
 divider (125 MHz at 250 MHz), so the write runs `flash_slow()` again, from
 RAM, before anything runs from flash.
 
-**Battery.** Measured at boot, every hour after, and on `v`; `STATUS` bit 1
-is set below 2.5 V (spec, "Battery monitor").
+**Board revisions.** At start the firmware reads GPIO41 before driving it:
+pulled down, it is revision 1's BAT_EN (two SRAMs, a battery); pulled up (R55),
+it is revision 2 (one PSRAM, no battery). On revision 2, GP28 is the PSRAM's
+CE# and GP29 is page bit 8 (A21) instead of two /CE1s, the battery monitor is
+skipped, and `STATUS` bit 2 is set. The help text names the revision (spec,
+"Revision 2: one PSRAM, no battery").
 
-`VERSION` (register 16h) is 4: 3 added the settings in flash, the hourly
-battery check and the memory test; 4 starts with chunks 0-1 unlocked.
+**Battery (revision 1).** Measured at boot, every hour after, and on `v`;
+`STATUS` bit 1 is set below 2.5 V (spec, "Battery monitor").
+
+`VERSION` (register 16h) is 5: 3 added the settings in flash, the hourly
+battery check and the memory test; 4 starts with chunks 0-1 unlocked; 5 runs
+on revision 2 as well and adds `STATUS` bit 2.
 
 ## Build and flash
 

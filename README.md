@@ -1,6 +1,6 @@
 # TS-2068 Megabank
 
-A battery-backed 4 MB RAM board for the Timex Sinclair 2068, built the way
+A 4 MB RAM board for the Timex Sinclair 2068, built the way
 Timex meant memory to grow: as **expansion banks** that can take over any 8K
 chunk of the address space. It is a card for the expansion bus, for owners
 of the TS-Pico v3.
@@ -9,8 +9,10 @@ It gives the 2068:
 
 - **Paged memory:** any 8K page of the 4 MB, mapped into any chunk with
   `OUT`s to the board's two ports, at full memory speed.
-- **A RAM disk:** `SAVE "r:name"`, `LOAD "r:name"`, `CAT "r:"` and the rest,
-  kept through power-off by a battery.
+- **A RAM disk:** `SAVE "r:name"`, `LOAD "r:name"`, `CAT "r:"` and the rest.
+  Revision 1 keeps it through power-off on a battery. Revision 2 keeps it while
+  the 2068 is on, and `tpi:ram backup` / `restore` save it to the TS-Pico's SD
+  card and load it back.
 - **Streams on the RAM disk:** `OPEN #4,"r:log","w"`, then `PRINT #`,
   `INPUT #` and `CLOSE #`, as `f:` streams work on the SD card.
 - **Timex's own bank calls:** BANK_ENABLE and the rest of the 2068's bank
@@ -27,15 +29,23 @@ and `tpi:ram alloc`. The [specification](docs/spec.md) has the design and
 every result; the board's KiCad project (on the TS-Pico v3's form factor)
 is in [hardware/](hardware/README.md), and the controller's firmware in
 [firmware/controller/](firmware/controller/README.md).
+
+**Revision 2 (2026-12-21, designed, not yet built)** swaps revision 1's two
+battery-backed SRAMs for one PSRAM chip (ISSI IS66WVE4M16EBLL, a 48-ball BGA)
+and drops the battery. The SRAM had run short at JLCPCB (16 left). The PSRAM is
+in stock and costs less than half as much. Everything else is the same board,
+and one firmware runs on both revisions ([spec](docs/spec.md#revision-2-one-psram-no-battery)).
 The controller's firmware is on the
 [releases](https://github.com/timex-sinclair-projects/TS-2068-Megabank/releases)
 page, and the [web installer](https://timex-sinclair-projects.github.io/TS-2068-Megabank/)
 puts it on a board from Chrome or Edge ([installer/](installer/README.md)).
 
-![The Megabank card, rendered from the routed KiCad board: the RP2350B controller in the middle, the two 2 MB SRAMs on the right, the CR2032 battery on the left, the bus buffers over the gold fingers](docs/images/megabank-top.png)
+![The Megabank card, revision 2, rendered from the routed KiCad board: the RP2350B controller in the middle, the PSRAM's 48-ball footprint on the right, the bus buffers over the gold fingers](docs/images/megabank-top.png)
 
-*The routed card (KiCad render, 2026-11-07), the same 130 × 64 mm shape as
-the TS-Pico v3. Underside: [docs/images/megabank-bottom.png](docs/images/megabank-bottom.png).*
+*Revision 2, the routed card (KiCad render, 2026-12-21), the same 130 × 64 mm
+shape as the TS-Pico v3. The PSRAM (U10, right of centre) shows as its bare
+ball lands, since its footprint has no 3D model. Underside:
+[docs/images/megabank-bottom.png](docs/images/megabank-bottom.png).*
 
 ## Where the work lives
 
@@ -57,7 +67,7 @@ the TS-Pico v3. Underside: [docs/images/megabank-bottom.png](docs/images/megaban
 
 | Control | Where | What it does |
 |---|---|---|
-| **RUN** (SW3) | Top edge | Restarts the board's controller (the RP2350B). The RAM disk is kept: its SRAM is on the battery, and writes are blocked until the firmware is running again. |
+| **RUN** (SW3) | Top edge | Restarts the board's controller (the RP2350B). The RAM disk is kept, and writes are blocked until the firmware is running again. Revision 1's SRAM is on the battery. Revision 2's PSRAM keeps its contents as long as the board has power. |
 | **BOOTSEL** (SW4) | Top edge | Hold it while pressing RUN to put the controller in its bootloader, as an RP2350 drive over the USB-C port, to load new firmware ([firmware/controller/](firmware/controller/README.md)). `u` on the controller's console does the same. |
 | **WP** (SW5), slide | Right edge | Write protect. On, the board drops every write to its memory, and the RAM disk is read-only: `SAVE "r:"` and the rest refuse. `SAVE "tpi:ram"` shows which way it is set. |
 
@@ -77,7 +87,8 @@ the board and half its size (`FORMAT "r:512"` for 512K). Over a disk that
 holds files, FORMAT says how many and does it only when typed again within
 a minute. `CAT "r:"` lists the RAM disk, `SAVE "tpi:ram"` reports on it,
 and `tpi:ram backup` copies it to `mydisk.rdi` on the SD card
-(`tpi:ram restore` puts it back).
+(`tpi:ram restore` puts it back). On revision 2, which has no battery, back
+the RAM disk up before switching off, and restore it after switching on.
 
 The first test, before any board existed (2026-10-16), showed that nothing
 on a 2068 with a TS-Pico answers the board's ports, FCh and FDh.

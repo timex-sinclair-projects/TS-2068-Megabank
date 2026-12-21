@@ -1,5 +1,12 @@
 # PicoVideo on the Megabank (exploration, draft)
 
+> **Decided 2026-12-21: two boards, not one.** The video side never needs to write
+> to the Z80's memory, so it gets its own 8 MB QSPI PSRAM on its own card (RP2354B,
+> HDMI on the right edge). That card's proposal is in the PicoVideoHDMI project,
+> `docs/board-proposal.md`. The Megabank stays a memory card. Its revision 2 swaps
+> the SRAM for a PSRAM and drops the battery ([spec](spec.md#revision-2-one-psram-no-battery)).
+> What follows is kept as the record of the shared-memory option.
+
 Folding [PicoVideo](https://github.com/timex-sinclair-projects/PicoVideo)
 into the Megabank: one card that is the 4 MB memory board, the 2068's
 enhanced video output (DVI over an HDMI connector, from the RP2350's HSTX
@@ -12,7 +19,7 @@ It began with David's question (2026-11-07), and was then pointed at Jon
 Becker's writeup *Acceleration options for Megabank, TS-Pico, and a
 graphics-integrated accelerator* (email, 2026-11-05). Nothing here is
 decided. It sits beside the [specification](spec.md) and assumes its board,
-registers and [revision 2](spec.md#bus-mastering-revision-2) notes.
+registers and [bus-mastering](spec.md#bus-mastering-a-later-board) notes.
 
 Facts about PicoVideo are from its v4.2 source (`picoTsVid4_2.zip`,
 `picoCode/`) and the GAL equations in `v3.0 RC1/PicoVidCupl.zip`

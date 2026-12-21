@@ -16,7 +16,7 @@ and ground each get a plane via.
 Also fixed here: the DVDD spine and supply links under the RP2350B, the fan of its
 bottom pad row, and the via fan of U1's Z80-side address pins.
 """
-import os, sys
+import math, os, sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from finish_route import Board, pcbnew
 
@@ -137,6 +137,60 @@ def main():
         name = pad.GetNetname().split("/")[-1]
         route(name, [(x, y), (x, yv)], 0.15)
         via(name, x, yv)
+    # ---- U10, the PSRAM's ball fan-out --------------------------------------------------
+    # 48-ball TFBGA at 0.75 mm. In the footprint's own frame (ball A1 top left, columns 1-6
+    # across, rows A-H down; placed at 180 degrees, so column 6 faces west):
+    #  - columns 5 and 6 escape on top past column 6 (left to the router): column 5 through the
+    #    gaps A/B, B/C, C/D, E/F, F/G, G/H between column 6's balls, so the D/E gap stays free;
+    #  - columns 3 and 4 (rows B-G) drop through a 0.5/0.25 via on the diagonal just towards
+    #    the column on their left (3) or right (4), and leave on the bottom layer;
+    #  - supplies get their own via: VDD (D6) into the free D/E gap, VSS (E6) straight out,
+    #    VSSQ (D1) and VDDQ (E1) into the corners of the unused balls C1/C2 and E2/F1/F2,
+    #    UB# (B2, +3V3) and A19 (G2) the same way, LB# (A1) and ZZ# (A6) out of their corners.
+    # Ball lands are 0.30 mm, so a diagonal via has 0.13 mm to copper and 0.255 mm hole to
+    # copper; these are placed without via_ok's box test, and DRC checks them.
+    u10 = B.b.FindFootprintByReference("U10")
+    ang = math.radians(u10.GetOrientationDegrees())
+    ux, uy = pcbnew.ToMM(u10.GetPosition().x), pcbnew.ToMM(u10.GetPosition().y)
+
+    def board(lx, ly):        # footprint frame (mm, y down) -> board; KiCad turns counter-clockwise
+        c, s_ = math.cos(ang), math.sin(ang)
+        return (round(ux + lx * c + ly * s_, 4), round(uy - lx * s_ + ly * c, 4))
+
+    def ball(name):
+        r, c = "ABCDEFGH".index(name[0]), int(name[1:]) - 1
+        return ((c - 2.5) * 0.75, (r - 3.5) * 0.75)
+
+    P_ = 0.75
+    fan = {}
+    for r in "BCDEFG":
+        fan[r + "3"] = (-P_ / 2, P_ / 2)
+        fan[r + "4"] = (P_ / 2, P_ / 2)
+    fan.update({"D6": (-P_ / 2, P_ / 2), "E6": (1.0, 0.0), "D1": (P_ / 2, -P_ / 2), "E1": (P_ / 2, P_ / 2),
+                "B2": (-P_ / 2, -P_ / 2), "G2": (-P_ / 2, P_ / 2), "A1": (-0.6, -0.6), "A6": (0.6, -0.6)})
+    pads = {p.GetNumber(): p for p in u10.Pads()}
+    for name, (dx, dy) in sorted(fan.items()):
+        pad = pads[name]
+        netname = pad.GetNetname().split("/")[-1]
+        if not netname or netname.startswith("unconnected"):
+            continue
+        lx, ly = ball(name)
+        a, b = board(lx, ly), board(lx + dx, ly + dy)
+        B.add_track(a[0], a[1], b[0], b[1], pad.GetNetCode(), F, 0.15 if netname in ("GND", "+3V3") else 0.1)
+        B.add_via(b[0], b[1], pad.GetNetCode(), 0.5)
+    # Column 5's signals escape on top, each into its own gap between column 6's balls: a
+    # diagonal to the gap's centre, then straight out 0.375 mm past column 6's lands. Left to
+    # the router, the last one in got walled in (SD5 at F5, 2026-12-21). The gaps sit 0.375 mm
+    # from column 6's balls and from each other, and E/F's end clears VSS's via (E6) by 0.3 mm.
+    esc = {"B5": -2.25, "C5": -1.5, "D5": -0.75, "E5": 0.75, "F5": 1.5, "G5": 2.25}
+    for name, gy in sorted(esc.items()):
+        pad = pads[name]
+        if not pad.GetNetname() or "unconnected" in pad.GetNetname():
+            continue
+        lx, ly = ball(name)
+        pts = [board(lx, ly), board(1.5, gy), board(2.4, gy)]
+        for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+            B.add_track(x0, y0, x1, y1, pad.GetNetCode(), F, 0.1)
     B.save()
     print("pre-routes added:", len(B.tracks), "tracks,", len(B.vias), "vias; failed:", fails or "none")
     return 1 if fails else 0

@@ -5,6 +5,12 @@ Self-test firmware for the Megabank on the bench: the board on USB alone, no
 tests, prints PASS/FAIL for each, then offers a menu. After the TS-Pico v3's
 bring-up test (tspico-hardware, `firmware/bringup/`).
 
+**Both revisions.** GPIO41 tells them apart at start (pulled down: revision 1,
+BAT_EN; pulled up: revision 2, R55). On revision 2 the strap test expects nCE
+pulled up and REV2 pulled up, the pin test includes GP29 (PA21) and GPIO40, the
+battery test is skipped, and every bench access to the PSRAM keeps CE# low for
+under 8 µs with interrupts off (its tCEM).
+
 ## Build and flash
 
 Needs the Pico SDK, the Arm GNU toolchain and picotool (`brew install
@@ -37,12 +43,12 @@ The automatic tests run once on the first connection; `a` runs them again,
 | `f` | QSPI flash | JEDEC ID (GD25Q128E), erase/program/verify of the last sector |
 | `r` | straps | R1, R2, R4, R10, R11, R12, R54: each output let go against the opposite internal pull reads its resistor's level |
 | `b` | pins | bridges and stuck lines on SD0-SD7, PA13-PA20, GP46, GP47 |
-| `v` | battery | the monitor off (0 V), then on: the cell's voltage |
+| `v` | battery | the monitor off (0 V), then on: the cell's voltage (revision 1; revision 2 has no battery) |
 | `w` | SW5 | 15 s monitor of the write-protect switch (slide it) |
 | `i` | bus inputs | what BA0-BA7, BA13-BA15 and the control copies read (they float) |
 | `m` | SRAM probe | whether each chip drives SD0-SD7 when selected |
 | `t` | SRAM page test | one byte in each of the 512 pages, walking 1s and 0s on the data lines |
-| `k` / `c` | retention | `k` writes a seeded byte in every page and sets a flag in flash; unplug, plug back in, and the next automatic run checks it first, then clears the flag |
+| `k` / `c` | retention | `k` writes a seeded byte in every page and sets a flag in flash; unplug, plug back in, and the next automatic run checks it first, then clears the flag. On revision 2 press RUN instead of unplugging: the PSRAM keeps its contents only while powered |
 | `z [n]` | bus monitor | in a 2068: n 1 s windows (default 5) of /INT, /NMI, /BE, /M1, memory cycles by chunk, I/O ports in and out; passive |
 | `u` | reboot | to BOOTSEL, for the next flash |
 
