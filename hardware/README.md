@@ -1,8 +1,8 @@
 # Megabank KiCad project
 
 **Revision 2 (2026-12-21): one PSRAM, no battery.** The generators now build
-revision 2: U10 is an IS66WVE4M16EBLL-70BLI PSRAM (64 Mbit, 48-ball TFBGA,
-used as 4M × 8) in place of revision 1's two CY62167 SRAMs. The battery, its
+revision 2: U10 is an IS66WVE4M16EBLL-70BLI PSRAM (64 Mbit, 4M × 16, 48-ball TFBGA,
+used as 4M × 8: the low byte of each word, so 4 MB of its 8 MB) in place of revision 1's two CY62167 SRAMs. The battery, its
 rail switch, the supervisor and the battery monitor are gone, and GPIO41
 carries a revision strap (R55). Revision 1, the board that was built and
 tested, is this directory at commit `c6b68f2`. Its history below is kept as
@@ -54,7 +54,7 @@ The finger geometry and the side-A-is-top assumption are v3's; see v3's
 |---|---|---|
 | `megabank.kicad_sch` | by hand | Root: four sheets, flat, global labels |
 | `interface.kicad_sch` | `gen_interface.py` | P1 fingers; U1/U2 address buffers (always on: BA0-BA15), U3 data buffer (DIR = /RD, /OE = nDOE), U4 control buffer; U5 74LVC1G06 /BE driver; U6 74LVC1G06 /NMI driver; U7 74LVC2G34 /INT and /NMI in; pulls R1-R4 |
-| `memory.kicad_sch` | `gen_memory.py` | U10 IS66WVE4M16EBLL as 4M x 8 (LB# low, UB# high, ZZ# high); U12 /WE gate; nCE pull-up R10, WINH pull-up R12; C10/C11/C13 at VDD, VDDQ |
+| `memory.kicad_sch` | `gen_memory.py` | U10 IS66WVE4M16EBLL (4M x 16) as 4M x 8, 4 MB of its 8 MB (LB# low, UB# high, ZZ# high); U12 /WE gate; nCE pull-up R10, WINH pull-up R12; C10/C11/C13 at VDD, VDDQ |
 | `mcu.kicad_sch` | `gen_mcu.py` | v3's RP2350B core, same designators, but DVDD from U23, a 1.2 V LDO (no L1); USB-C; RUN, BOOTSEL; SW5 write protect; TP4/TP5 on the spare GPIOs; the GPIO map |
 | `power.kicad_sch` | `gen_power.py` | +5V diode-OR (edge, USB), TLV1117LV33 (revision 1's battery, rail switch, supervisor and monitor removed) |
 

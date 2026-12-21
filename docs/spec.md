@@ -446,7 +446,7 @@ are revision 1's, and the firmware tells the two apart at start-up.
 
 | | Revision 1 (built 2026-11-19) | Revision 2 |
 |---|---|---|
-| Memory | 2 × CY62167EV30LL-45ZXIT, 2M × 8 each, TSOP-I 48 | 1 × **IS66WVE4M16EBLL-70BLI** (ISSI, 64 Mbit asynchronous PSRAM, 4M × 16, 48-ball TFBGA 6 × 8 mm, 0.75 mm pitch), used as 4M × 8. LCSC C1350157, 657 in stock and $9.31 on 2026-12-21 |
+| Memory | 2 × CY62167EV30LL-45ZXIT, 2M × 8 each, TSOP-I 48 | 1 × **IS66WVE4M16EBLL-70BLI** (ISSI, 64 Mbit (8 MB) asynchronous PSRAM, 4M × 16, 48-ball TFBGA 6 × 8 mm, 0.75 mm pitch), used as 4M × 8: the low byte of each word only, so 4 MB of its 8. LCSC C1350157, 657 in stock and $9.31 on 2026-12-21 |
 | Kept through power-off | Yes: CR2032, LM66200 rail switch, TPS3839 supervisor on CE2, battery monitor | **No.** All of those are gone (BT1, U11, U31, U32, Q1, Q2, R11, R13, R14, R50–R54, C52–C55) |
 | GPIO28 | nCE1_0, first chip's /CE1 (pulled down) | **nCE**, the PSRAM's CE# (R10 pulled **up**) |
 | GPIO29 | nCE1_1, second chip's /CE1 | **PA21**, page bit 8 |
@@ -468,9 +468,19 @@ it out of.
 
 **How it is wired** (ISSI datasheet, Rev. D2, August 2018):
 
-- **4M × 8.** LB# to ground and UB# to +3V3, so only DQ0–DQ7 are read or
-  written; DQ8–DQ15 are left open. A0–A12 from the bus buffers, A13–A20 from
-  the page bits PA13–PA20, A21 from PA21.
+- **4 MB of an 8 MB chip, as 4M × 8 (decided 2026-12-21).** The chip is
+  64 Mbit, organised as 4M words of 16 bits: 22 address lines, A0–A21. LB# to
+  ground and UB# to +3V3 select only the low byte of every word, so only
+  DQ0–DQ7 are read or written and DQ8–DQ15 are left open. That is 4M addresses
+  × 8 bits = 4 MB; the upper byte of every word, the other 4 MB, is never used.
+  A0–A12 come from the bus buffers, A13–A20 from the page bits PA13–PA20, A21
+  from PA21.
+
+  The board stays at 4 MB so that the 512 pages, the 9-bit page number, the 64
+  banks, `BASE`, the ROM and the RAM disk are all unchanged. Using all 8 MB
+  would mean a tenth page bit driving LB# (and UB# through an inverter), DQ8–DQ15
+  tied to DQ0–DQ7, 1024 pages and 128 banks, and two boards no longer fitting
+  inside Timex's banks 1–253.
 - **CE#** comes from GPIO28, qualified by /MREQ in the `page` program exactly
   as revision 1's /CE1s were. **OE#** is buffered /RD and **WE#** is U12's
   gated /WR, both unchanged.

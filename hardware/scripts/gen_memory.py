@@ -3,7 +3,8 @@
 
   U10       IS66WVE4M16EBLL-70BLI (64 Mbit asynchronous PSRAM, 4M x 16, 48-ball TFBGA 6x8 mm),
             used as 4M x 8: LB# to ground and UB# to +3V3, so only DQ0-DQ7 are ever driven or
-            stored; DQ8-DQ15 are left open. It has an SRAM's interface and refreshes itself.
+            stored; DQ8-DQ15 are left open. That is 4 MB of the chip's 8 MB: the upper byte of
+            every word is unused, which keeps the board at 512 pages (docs/spec.md, Revision 2). It has an SRAM's interface and refreshes itself.
             A0-A12   <- BA0-BA12, the buffered Z80 address
             A13-A20  <- PA13-PA20, the page bits from the controller
             A21      <- PA21, the page's 9th bit (on revision 1 it picked one of two chips)
@@ -65,7 +66,7 @@ def main():
     s.label("+3V3", U.pin(BALL["~{ZZ}"]))
     s.label("+3V3", U.pin(BALL["VDD"])); s.label("+3V3", U.pin(BALL["VDDQ"]))
     s.label("GND", U.pin(BALL["VSS"])); s.label("GND", U.pin(BALL["VSSQ"]))
-    s.text("U10: LB# low and UB# high make it 4M x 8 on DQ0-DQ7. ZZ# high: no sleep modes, CR stays at its default.", 60, 215, 1.5)
+    s.text("U10: LB# low and UB# high make it 4M x 8 on DQ0-DQ7 (4 MB of its 8 MB). ZZ# high: no sleep modes, CR stays at its default.", 60, 215, 1.5)
 
     # ---- /WE gate ---------------------------------------------------------------
     U12 = s.place("74xGxx:74LVC1G32", "U12", "SN74LVC1G32DBVR", SOT23_5, 320, 120)

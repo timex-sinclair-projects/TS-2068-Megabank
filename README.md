@@ -31,7 +31,8 @@ is in [hardware/](hardware/README.md), and the controller's firmware in
 [firmware/controller/](firmware/controller/README.md).
 
 **Revision 2 (2026-12-21, designed, not yet built)** swaps revision 1's two
-battery-backed SRAMs for one PSRAM chip (ISSI IS66WVE4M16EBLL, a 48-ball BGA)
+battery-backed SRAMs for one PSRAM chip (ISSI IS66WVE4M16EBLL, a 48-ball BGA; an 8 MB chip, of
+which the board uses 4 MB)
 and drops the battery. The SRAM had run short at JLCPCB (16 left). The PSRAM is
 in stock and costs less than half as much. Everything else is the same board,
 and one firmware runs on both revisions ([spec](docs/spec.md#revision-2-one-psram-no-battery)).

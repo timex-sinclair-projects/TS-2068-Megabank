@@ -1009,7 +1009,7 @@
   (label "+3V3" (at 113.03 95.25 90) (effects (font (size 1.27 1.27)) (justify left bottom)) (uuid "8e918056-07d3-4097-a905-97991126696f"))
   (label "GND" (at 107.95 163.83 270) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "21b8e1e9-3608-4910-844f-6e333af2fd0d"))
   (label "GND" (at 113.03 163.83 270) (effects (font (size 1.27 1.27)) (justify right bottom)) (uuid "e3d2af6b-8627-4dc6-a37d-523c43355a59"))
-  (text "U10: LB# low and UB# high make it 4M x 8 on DQ0-DQ7. ZZ# high: no sleep modes, CR stays at its default." (exclude_from_sim no) (at 60 215 0) (effects (font (size 1.5 1.5)) (justify left bottom)) (uuid "008e90ea-8ef5-4b1c-9f06-abb15616dadb"))
+  (text "U10: LB# low and UB# high make it 4M x 8 on DQ0-DQ7 (4 MB of its 8 MB). ZZ# high: no sleep modes, CR stays at its default." (exclude_from_sim no) (at 60 215 0) (effects (font (size 1.5 1.5)) (justify left bottom)) (uuid "008e90ea-8ef5-4b1c-9f06-abb15616dadb"))
   (symbol (lib_id "74xGxx:74LVC1G32") (at 320.04 119.38 0) (unit 1)
     (exclude_from_sim no) (in_bom yes) (on_board yes) (dnp no)
     (uuid "a0a2178c-8239-45ed-9613-5b2911098f09")
