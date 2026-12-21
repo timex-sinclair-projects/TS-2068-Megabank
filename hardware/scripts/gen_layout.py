@@ -89,26 +89,18 @@ P["TP1"], P["TP2"], P["TP3"] = (40, 30.5, 0), (40, 33.5, 0), (40, 36.5, 0)
 P["TP4"], P["TP5"] = (53.5, 13.5, 0), (53.5, 16.0, 0)
 SILK_LABELS = {"TP4": "GP46", "TP5": "GP47"}
 
-# ---- SRAM: two TSOP I 48 on the right, leads top and bottom -------------------------
-P["U10"], P["U11"] = (101, 19.5, 90), (116.5, 19.5, 90)
-P["C10"], P["C11"] = (101, 32.5, 0), (116.5, 32.5, 0)
-P["R13"], P["R14"] = (105, 32.5, 0), (120.5, 32.5, 0)            # BHE / BLE links
+# ---- PSRAM: one 48-ball TFBGA on the right, turned 180 degrees so its data and control
+# columns (5, 6) face west, towards U3 and the RP2350B; ball A1 bottom right -------------
+P["U10"] = (100.0, 22.0, 180)
+P["C11"], P["C10"], P["C13"] = (104.4, 22.0, 90), (95.0, 23.6, 90), (100.0, 27.6, 0)   # VDDQ (east), VDD (west), bulk
 P["U12"], P["C12"] = (90, 24, 0), (90, 27.5, 0)                  # /WE gate
-P["R10"], P["R11"], P["R12"] = (90, 31, 0), (90, 33.5, 0), (90, 36, 0)
-# supervisor driving CE2, beside the SRAMs
-P["U31"], P["C52"], P["R50"] = (90, 14, 0), (90, 17.5, 0), (90, 20.5, 0)
+P["R10"], P["R12"], P["R55"] = (90, 31, 0), (90, 36, 0), (90, 33.5, 0)   # nCE, WINH pull-ups; revision strap
 # write-protect switch on the right edge
 P["SW5"] = (125.0, 41.0, 90)
 
-# ---- power: inputs and the LDO top left, battery bottom left ------------------------
+# ---- power: inputs and the LDO top left ------------------------
 P["D1"], P["D2"] = (17, 4.5, 0), (17, 9.0, 0)
 P["U30"], P["C50"], P["C51"] = (29, 7.5, 0), (22.5, 13.0, 0), (34.5, 13.0, 0)
-P["BT1"] = (20, 37.5, 0)
-# SRAM rail and the battery monitor, in the free strip above the RP2350B
-P["U32"], P["C53"], P["C54"] = (42, 5, 0), (45.5, 5, 90), (38.5, 5, 90)
-P["Q1"], P["Q2"] = (51, 5, 0), (56, 8.5, 0)
-P["R53"], P["R51"], P["R52"], P["C55"], P["R54"] = (51, 8.5, 0), (55, 3.5, 0), (59, 6.5, 90), (61.5, 6.5, 90), (56, 11.5, 0)
-
 # ---------------------------------------------------------------------------
 
 

@@ -1,25 +1,36 @@
 # Megabank KiCad project
 
-Status 2026-11-07: **routed, DRC clean at every severity** (no errors, no warnings,
-nothing unconnected), not yet ordered. The board has the TS-Pico v3's form factor
-and is built with v3's script pipeline (tspico-hardware, `hardware/scripts/`),
-copied here and renamed. Spec: [../docs/spec.md](../docs/spec.md).
+**Revision 2 (2026-12-21): one PSRAM, no battery.** The generators now build
+revision 2: U10 is an IS66WVE4M16EBLL-70BLI PSRAM (64 Mbit, 4M × 16, 48-ball TFBGA,
+used as 4M × 8: the low byte of each word, so 4 MB of its 8 MB) in place of revision 1's two CY62167 SRAMs. The battery, its
+rail switch, the supervisor and the battery monitor are gone, and GPIO41
+carries a revision strap (R55). Revision 1, the board that was built and
+tested, is this directory at commit `c6b68f2`. Its history below is kept as
+written. Spec: [Revision 2](../docs/spec.md#revision-2-one-psram-no-battery).
+
+Status 2026-12-21 (revision 2): **routed, DRC clean at every severity** (no
+errors, no warnings, nothing unconnected), not yet ordered. The board has the
+TS-Pico v3's form factor and is built with v3's script pipeline (tspico-hardware,
+`hardware/scripts/`), copied here and renamed. Spec: [../docs/spec.md](../docs/spec.md).
 
 - **Schematic:** four sheets, generated. ERC: one warning, expected (below).
 - **Board:** outline, gold fingers and mounting holes are v3's. Routed by
-  `scripts/flow.py` with Freerouting 2.4.1 and no hand edits: 1945 track
-  segments (1315 top, 630 bottom), 355 vias, all 0.6/0.3 mm, narrowest track
-  0.11 mm, nothing on the plane layers. Closed on the first attempt (re-routed
-  2026-11-07 for the core LDO, which replaced the RP2350B's switcher and L1,
-  and the GPIO46/47 test pads). Silkscreen: all 90 designators placed.
+  `scripts/flow.py` with Freerouting 2.4.1 and no hand edits: 1554 track
+  segments (1012 top, 542 bottom), 298 vias (276 at 0.6/0.3 mm, 22 at
+  0.5/0.25 mm under the PSRAM), narrowest track 0.13 mm, nothing on the plane
+  layers. Closed on the second attempt; the first left one connection open, as
+  happens now and then, and flow.py starts again from placement. Before the
+  column-5 escapes were pre-routed, a PSRAM data ball (DQ5) could be walled in.
 - **Fab files:** `python3 scripts/gen_fab.py` writes the Gerbers, BOM and CPL
   to `fab/jlcpcb/`, committed: `megabank-gerbers.zip`, `megabank-bom.csv`,
   `megabank-cpl.csv`, ready to upload as they are (the unzipped Gerbers are not
-  committed); `fab/NOTES.md` lists what to check on upload.
-- **Parts:** every fitted part has an LCSC number. $26.63 a board in parts at
-  10 boards (`jlc_price.py`, 2026-11-07; it counts U1-U4 once, so about $27),
-  plus $45 in extended-part fees once; the two SRAMs are $20.86 of it. The
-  ME6211C12 LDO (32,146 in stock) is an extended part like the L1 it replaced.
+  committed); `fab/NOTES.md` lists what to check on upload, the BGA among them.
+- **Parts:** every fitted part has an LCSC number. $13.37 a board in parts at
+  10 boards (`jlc_price.py`, 2026-12-21), plus $36 in extended-part fees once;
+  the PSRAM is $8.37 of it (revision 1's two SRAMs were $20.86).
+
+Revision 1 (2026-11-07): 1945 segments, 355 vias, $26.63 a board, closed on the
+first attempt; built and tested in November 2026.
 
 ## Form factor
 
@@ -43,13 +54,16 @@ The finger geometry and the side-A-is-top assumption are v3's; see v3's
 |---|---|---|
 | `megabank.kicad_sch` | by hand | Root: four sheets, flat, global labels |
 | `interface.kicad_sch` | `gen_interface.py` | P1 fingers; U1/U2 address buffers (always on: BA0-BA15), U3 data buffer (DIR = /RD, /OE = nDOE), U4 control buffer; U5 74LVC1G06 /BE driver; U6 74LVC1G06 /NMI driver; U7 74LVC2G34 /INT and /NMI in; pulls R1-R4 |
-| `memory.kicad_sch` | `gen_memory.py` | U10/U11 CY62167EV30 as 2M x 8; U12 /WE gate; ~CE1 pull-downs, WINH pull-up, BHE/BLE links |
+| `memory.kicad_sch` | `gen_memory.py` | U10 IS66WVE4M16EBLL (4M x 16) as 4M x 8, 4 MB of its 8 MB (LB# low, UB# high, ZZ# high); U12 /WE gate; nCE pull-up R10, WINH pull-up R12; C10/C11/C13 at VDD, VDDQ |
 | `mcu.kicad_sch` | `gen_mcu.py` | v3's RP2350B core, same designators, but DVDD from U23, a 1.2 V LDO (no L1); USB-C; RUN, BOOTSEL; SW5 write protect; TP4/TP5 on the spare GPIOs; the GPIO map |
-| `power.kicad_sch` | `gen_power.py` | +5V diode-OR (edge, USB), TLV1117LV33, TPS3839 -> CE2, LM66200 -> VSRAM, CR2032, battery monitor |
+| `power.kicad_sch` | `gen_power.py` | +5V diode-OR (edge, USB), TLV1117LV33 (revision 1's battery, rail switch, supervisor and monitor removed) |
 
-`gen_symbols.py` writes `lib/megabank.kicad_sym`: the edge connector (v3's),
-the CY62167EV30 (from the Infineon datasheet, 002-24706 Rev \*B, figure 2) and
-the LM66200 (TI SLVSG04, table 5-1). `parts.py` maps value and footprint to MPN
+`gen_symbols.py` writes `lib/megabank.kicad_sym`: the edge connector (v3's)
+and the IS66WVE4M16EBLL (ISSI datasheet Rev. D2, ball assignment, page 3). It
+also writes the PSRAM's footprint, `lib/megabank.pretty/TFBGA-48_6x8mm_Layout6x8_P0.75mm`
+(0.30 mm lands; ISSI's 48L 6x8 mm outline, JEDEC MO-207). The memory sheet
+connects the PSRAM by ball number, because its pin names (A0-A21) collide
+with ball numbers (A1-A6). `parts.py` maps value and footprint to MPN
 and LCSC number; `schlib.place()` stamps them on each symbol.
 
 ### GPIO map
@@ -66,12 +80,13 @@ strobes, /BE, the ~CE1s and the page bits. Everything both need sits in 16-31:
 | 19-25 | nMREQ_L, nIORQ_L, nRD_L, nWR_L, nRFSH_L, nM1_L, nRESET_L | |
 | 26 | nDOE | data buffer enable, pulled up |
 | 27 | BE_REQ | to U5, pulled down |
-| 28-29 | nCE1_0, nCE1_1 | SRAM enables, pulled down |
-| 30-37 | PA13-PA20 | page bits, contiguous with the ~CE1s |
+| 28 | nCE | PSRAM chip enable, pulled up (R10). Revision 1: nCE1_0, pulled down |
+| 29 | PA21 | page bit 8, the PSRAM's A21. Revision 1: nCE1_1 |
+| 30-37 | PA13-PA20 | page bits, contiguous with GP28/29 |
 | 38 | WINH | write inhibit, pulled up |
 | 39 | nWP | write-protect switch, low = protected |
-| 40 | BAT_ADC | ADC0 |
-| 41 | BAT_EN | |
+| 40 | (spare) | revision 1: BAT_ADC |
+| 41 | REV2 | revision strap, pulled up (R55); revision 1: BAT_EN, pulled down |
 | 42 | nBE_L | /BE read back through U4's spare channel |
 | 43 | nINT_L | /INT, through U7 |
 | 44 | nNMI_L | /NMI, through U7 |
@@ -85,7 +100,7 @@ strobes, /BE, the ~CE1s and the page bits. Everything both need sits in 16-31:
   runs from USB alone on the bench. SWD pads TP1-TP3 too.
 - **/BE read back:** U4's eighth channel brings /BE in as nBE_L (GPIO42), for
   timing on the bench and to see v3 serve a chunk.
-- **BT1 is a Keystone 3034TR** (C5213768, 2026-11-07), the footprint's own
+- **Revision 1: BT1 was a Keystone 3034TR** (C5213768, 2026-11-07), the footprint's own
   part, as on the OpenSpand card, where JLCPCB placed it. The Q&J
   CR2032-BS-6-1 (C70377) made JLCPCB move the order to Standard PCBA (edge
   rails, which would sit against the fingers). Stock is thin (654); if it runs
@@ -104,11 +119,18 @@ strobes, /BE, the ~CE1s and the page bits. Everything both need sits in 16-31:
   32 and 10.
 - **Test pads on the spare GPIOs:** TP4 (GPIO46) and TP5 (GPIO47), for bench
   experiments such as a second controller's handshake (spec, Bus mastering).
-- **One 0 R each for BHE and BLE** (R13, R14), shared by both chips.
-- **Battery-monitor designators** are R51-R54, C55 (the spec's R1-R4, C1).
-- **SRAM pins may be swapped at layout:** any permutation of A0-A20 or of
+- **Revision 1: one 0 R each for BHE and BLE** (R13, R14), shared by both chips.
+- **Revision 1: battery-monitor designators** were R51-R54, C55 (the spec's R1-R4, C1).
+- **Revision 1: SRAM pins may be swapped at layout:** any permutation of A0-A20 or of
   I/O0-I/O7 is harmless, since both chips always see the same mapping. Only
   SDn must stay on GPIOn. Worth using if the router struggles.
+- **Revision 2: no pin swaps on the PSRAM.** Its address and data could be
+  permuted the same way, but the ball map is already arranged for the
+  fan-out, and keeping A0-A21 and DQ0-DQ7 in order makes the bench test and the
+  logic-analyser views read plainly.
+- **Revision 2: R55 pulls GPIO41 up** as the revision strap. Revision 1's
+  BAT_EN had a 10k pull-down there, so the firmware tells the boards apart
+  before it drives the pin.
 
 ### The ERC warning
 
@@ -140,25 +162,34 @@ Coordinates in mm from the body's top-left corner (`gen_layout.py`, table `P`).
   are nDOE and BE_REQ, and the first run left both sealed in on all three
   attempts. The 24/29 supply link now carries on under the package to pin 15,
   whose fan via is already on the +3V3 plane.
-- **SRAM** U10 and U11 on the right, leads top and bottom; the /WE gate, the
-  supervisor and the pulls in the strip between them and the crystal.
-- **Power:** diodes and LDO top left, LM66200 and the battery monitor in the
-  free strip above the RP2350B, the CR2032 bottom left. USB-C on the left edge
+- **PSRAM** U10 on the right at (100, 22), turned 180° so its data and
+  control columns (5, 6) face west, towards U3 and the controller. Ball A1
+  is the bottom-right corner, marked on silk. C11 (VDDQ) east of it, C10 (VDD)
+  west, C13 (1 µF) below. The /WE gate, the pull-ups and R55 sit in the strip
+  between it and the crystal. Fan-out in `preroute.py`: column 3 and 4 balls
+  (rows B-G) drop through 0.5/0.25 mm vias on the diagonals, the supplies
+  get their own vias, some in the corners of the unused DQ8-DQ15 balls, and
+  columns 5 and 6 escape west on top. DRC checks these vias:
+  `via_ok`'s box test is too strict for round lands.
+- **Power:** diodes and LDO top left. USB-C on the left edge
   (v3's place). RUN and BOOTSEL on the top edge (v3's places). Write-protect
   slide switch on the right edge.
 
-## Next
+## Next (revision 2)
 
-1. **Check footprints against drawings:** the MSK12C02's
-   actuator should face the right edge; TSOP-I 48 against Infineon's 51-85183.
-   Then check side A of the fingers (spec, open question 6).
-2. **The SRAM rail with a fresh cell:** the LM66200 passes whichever input is
-   higher, and a new CR2032 reads up to about 3.3 V open circuit, against +3V3's
-   3.25-3.35 V. At SRAM standby currents the cell may carry the rail some of the
-   time with the 2068 on. Harmless to the data; it costs battery life. Measure on
-   the prototype (spec, hardware test 3); a Schottky in series with the cell
-   would settle it if needed.
-3. **Stock:** 42 CY62167EV30 at JLCPCB on 2026-10-18, 40 on 2026-11-07, enough for 20 boards.
+1. **Check the PSRAM footprint against ISSI's drawing** (48L 6x8 mm TF-BGA,
+   page 34 of the datasheet): ball A1, the 0.75 mm grid, the 6 mm side across
+   columns 1-6. Then check JLCPCB's placement preview for U10's rotation (A1
+   bottom right on this board).
+2. **JLCPCB's quote:** the 0.5/0.25 mm vias under U10 must not add a
+   surcharge. BGA assembly means Standard PCBA.
+3. **Stock:** 657 IS66WVE4M16EBLL-70BLI at JLCPCB on 2026-12-21. Re-check
+   with `jlc_price.py` at order time.
+4. **On the first board:** spec, open question 22 (CE# timing at the end
+   of an opcode fetch, `mbmem` running from banks, contents across RUN).
+
+Revision 1's list, done or no longer needed: the TSOP-I footprint, the SRAM
+rail with a fresh cell, the CY62167EV30's stock.
 
 ## Routing
 

@@ -1,6 +1,6 @@
 # TS-2068 Megabank (specification, draft)
 
-A battery-backed 4 MB RAM board for the 2068, built the way Timex meant
+A 4 MB RAM board for the 2068, built the way Timex meant
 memory to grow: as **expansion banks** that take over any 8K chunk of the
 address space, above HOME, EXROM and DOCK. It is a plain card for a free slot
 on the expansion bus, for owners of the TS-Pico v3 card. It gives the 2068
@@ -10,8 +10,19 @@ two things it never had:
   with two `OUT`s and uses it at full memory speed: fonts, icons, window
   buffers, code overlays, a second screen's worth of work space.
 - **A RAM disk.** `SAVE "r:name"`, `LOAD "r:name"`, `CAT "r:"` and the rest,
-  as fast as the Z80 can copy, kept through power-off by a battery. Later,
-  `OPEN #` streams on its files: random-access records from BASIC.
+  as fast as the Z80 can copy. Later, `OPEN #` streams on its files:
+  random-access records from BASIC.
+
+**Two revisions** ([Revision 2](#revision-2-one-psram-no-battery)).
+Revision 1, built and tested in November 2026, has two SRAM chips on a coin
+cell, so the RAM disk is kept through power-off. **Revision 2 (decided
+2026-12-21)** has one PSRAM chip and no battery. The contents last while the
+2068 is on (resets, NEW and the controller's RUN button included). To keep
+the RAM disk past power-off, `SAVE "tpi:ram backup name"` saves it to the
+TS-Pico's SD card, and `SAVE "tpi:ram restore name"` loads it back. The
+reason is supply: revision 1's 16 Mbit low-power SRAM had 16 left at JLCPCB on
+2026-12-21. Revision 2's PSRAM had 657, at $9.31 for the whole 4 MB, against
+about $24 for revision 1's two chips.
 
 It began with David's question (2026-10-16) whether the TS-Pico could emulate
 the LarKen 256K RAMdisk, and with Jon, a 2068 GUI author, asking for a RAM disk.
@@ -36,7 +47,7 @@ those still to be checked on hardware are listed under [Open questions](#open-qu
 - [ZXDesk](#zxdesk): Jon's port of a GUI desktop, and a storage backend
   for it on the board
 - [Hardware](#hardware): the RP2350B controller, parts for JLCPCB
-  assembly, battery backup, timing
+  assembly, revision 2's PSRAM, revision 1's battery backup, timing
 - [Sharing the bus](#sharing-the-bus): the v3 card, PicoVideo, BUSISO
 - [ROM](#rom): what ROM 2.4 adds
 - [The RAM disk](#the-ram-disk): `r:`, the mover, the on-board format
@@ -44,7 +55,7 @@ those still to be checked on hardware are listed under [Open questions](#open-qu
   on the RAM disk
 - [Firmware](#firmware): the v3 card's part
 - [PicoVideo](#picovideo)
-- [Bus mastering (revision 2)](#bus-mastering-revision-2): what DMA
+- [Bus mastering (a later board)](#bus-mastering-a-later-board): what DMA
   into the 2068's RAM would take; not this board
 - [Testing](#testing)
 - [Phases](#phases)
@@ -152,13 +163,15 @@ register per bank, only one per chunk:
    depends on F4h, not /BE: see [Sharing the bus](#sharing-the-bus).
 4. Otherwise the board does nothing: no /BE, data bus untouched.
 
-**The SRAM address** is `page × 8K + A12..A0`, with
-`page = (owner − BASE) × 8 + SUB[chunk]` (0–511): 22 bits. With two 2 MB
-chips the top bit picks the chip; with the four-chip fallback, the top two
+**The memory address** is `page × 8K + A12..A0`, with
+`page = (owner − BASE) × 8 + SUB[chunk]` (0–511): 22 bits. On revision 1,
+with two 2 MB chips, the top bit picks the chip (with the four-chip
+fallback, the top two). On revision 2 it is the PSRAM's A21
 ([Hardware](#hardware)).
 
 **Reset** (/RESET low): every `OWNn` = 0, `SUBn` = *n*, `WPROT` = 0. The
-2068 boots as if the board weren't there. The SRAM keeps its contents.
+2068 boots as if the board weren't there. The memory keeps its contents
+(revision 2: as long as the board has power).
 
 **Bank numbers.** A setting in the controller's flash sets `BASE`, the first bank: 1, 65,
 129 or 193. Two boards can share a 2068 (8 MB), and bank numbers stay inside
@@ -184,7 +197,7 @@ anyway **(decided)**.
 | 00h–07h | `OWN0`–`OWN7` | R/W | 00h | Owner of chunk 0–7: an expansion bank 1–253, or 0 for none. 0, FEh and FFh all mean "none". A write also sets `SUBn` = *n*. |
 | 08h–0Fh | `SUB0`–`SUB7` | R/W | *n* | Bits 0–2: the 8K of the owning bank that appears in chunk *n*. Bits 3–7 read 0. |
 | 10h | `WPROT` | R/W | 00h | Bit *n* set: writes to chunk *n* are dropped while the board owns it. |
-| 11h | `STATUS` | R | – | Bit 0: write-protect switch on. Bit 1: battery low. Other bits 0. |
+| 11h | `STATUS` | R | – | Bit 0: write-protect switch on. Bit 1: battery low (revision 1). Bit 2: no battery: the memory is lost at power-off (revision 2; firmware `VERSION` 5 on). Other bits 0. |
 | 12h | `ID` | R | – | A5h, the signature. |
 | 13h | `IDCOMP` | R | – | 5Ah, its complement. With no board the bus floats: reads give 7Fh or FFh, never this pair. |
 | 14h | `BASE` | R | – | The first bank number: 1, 65, 129 or 193. |
@@ -362,8 +375,11 @@ Jon's:
    middle of a directory write), ask before formatting.
 5. **Read `STATUS` (11h) at start.** Bit 0 set: the write-protect switch is
    on, so register the backend without `STCAP_WRITE`. Bit 1 set: the
-   battery is low; say so. Otherwise the capabilities are write, persist
-   and directory, with delete.
+   battery is low; say so. Bit 2 set (revision 2): the board keeps nothing
+   through power-off, so register it without persist; a missing header
+   after power-on is expected, so format without asking and say how to
+   restore (`tpi:ram restore`). Otherwise the capabilities are write,
+   persist and directory, with delete.
 
 Larger files need more than pages: the notepad, Commander's copy (one
 256-byte chunk today) and the file lists have their own limits, which
@@ -422,6 +438,97 @@ behind 74LVC buffers. LVC inputs accept the 2068's 5 V, and a 3.3 V high is a
 valid TTL high for the Z80, as the v3 card already shows. These are v3's parts
 and toolchain. There is no CPLD and no WinCUPL.
 
+### Revision 2: one PSRAM, no battery
+
+**Decided 2026-12-21.** The only change is the memory and what kept it alive.
+The controller, the buffers, the registers, the bus timing and the form factor
+are revision 1's, and the firmware tells the two apart at start-up.
+
+| | Revision 1 (built 2026-11-19) | Revision 2 |
+|---|---|---|
+| Memory | 2 × CY62167EV30LL-45ZXIT, 2M × 8 each, TSOP-I 48 | 1 × **IS66WVE4M16EBLL-70BLI** (ISSI, 64 Mbit (8 MB) asynchronous PSRAM, 4M × 16, 48-ball TFBGA 6 × 8 mm, 0.75 mm pitch), used as 4M × 8: the low byte of each word only, so 4 MB of its 8. LCSC C1350157, 657 in stock and $9.31 on 2026-12-21 |
+| Kept through power-off | Yes: CR2032, LM66200 rail switch, TPS3839 supervisor on CE2, battery monitor | **No.** All of those are gone (BT1, U11, U31, U32, Q1, Q2, R11, R13, R14, R50–R54, C52–C55) |
+| GPIO28 | nCE1_0, first chip's /CE1 (pulled down) | **nCE**, the PSRAM's CE# (R10 pulled **up**) |
+| GPIO29 | nCE1_1, second chip's /CE1 | **PA21**, page bit 8 |
+| GPIO40 | BAT_ADC | spare, unconnected |
+| GPIO41 | BAT_EN (R54, pulled down) | **REV2**, the revision strap (R55, pulled up) |
+| `STATUS` | bit 1: battery low | bit 2: no battery |
+
+**Why PSRAM.** Inside it is DRAM, but it has an SRAM's asynchronous interface
+(address, data, CE#, OE#, WE#, LB#/UB#) and refreshes itself, so the board's
+data path is unchanged: bytes still go straight between the memory and the bus
+through U3. 70 ns fits the 300–400 ns the 2068 leaves between address and
+data ([Timing](#timing)) as easily as 45 ns did. The catch is standby: up to
+200 µA and nothing below 2.7 V, so a coin cell would hold it for about six
+weeks at best. Without the battery, the RAM disk is kept by `tpi:ram
+backup`/`restore` ([From BASIC](#from-basic)). QSPI PSRAM (the 8-pin chips) was
+ruled out: the Z80 can't address it directly, so the controller would have to
+fetch every byte, which puts the RP2350B in the data path that revision 1 keeps
+it out of.
+
+**How it is wired** (ISSI datasheet, Rev. D2, August 2018):
+
+- **4 MB of an 8 MB chip, as 4M × 8 (decided 2026-12-21).** The chip is
+  64 Mbit, organised as 4M words of 16 bits: 22 address lines, A0–A21. LB# to
+  ground and UB# to +3V3 select only the low byte of every word, so only
+  DQ0–DQ7 are read or written and DQ8–DQ15 are left open. That is 4M addresses
+  × 8 bits = 4 MB; the upper byte of every word, the other 4 MB, is never used.
+  A0–A12 come from the bus buffers, A13–A20 from the page bits PA13–PA20, A21
+  from PA21.
+
+  The board stays at 4 MB so that the 512 pages, the 9-bit page number, the 64
+  banks, `BASE`, the ROM and the RAM disk are all unchanged. Using all 8 MB
+  would mean a tenth page bit driving LB# (and UB# through an inverter), DQ8–DQ15
+  tied to DQ0–DQ7, 1024 pages and 128 banks, and two boards no longer fitting
+  inside Timex's banks 1–253.
+- **CE#** comes from GPIO28, qualified by /MREQ in the `page` program exactly
+  as revision 1's /CE1s were. **OE#** is buffered /RD and **WE#** is U12's
+  gated /WR, both unchanged.
+- **ZZ# tied high.** No sleep modes, so the configuration register keeps its
+  power-up default, 0070h: full-array refresh, page mode off, refresh rated
+  for 85 °C.
+- **VDD and VDDQ on +3V3**, with 100 nF at each and 1 µF beside them.
+- **Power-up:** the chip needs 150 µs after VDD with CE# high (tPU). R10 holds
+  CE# high until the firmware runs, which takes far longer.
+
+**What the datasheet asks of the controller:**
+
+- **CE# low for 8 µs at most** (tCEM, industrial grade), and WE# likewise.
+  Every Z80 memory cycle is under 1 µs, and the `page` program raises CE# when
+  /MREQ rises. The bench test in `firmware/bringup/` keeps each access under
+  8 µs with interrupts off.
+- **The address must be valid before or as CE# falls, and until CE# rises.**
+  The page bits and CE# leave the `page` program on the same instruction, so
+  they change together. The tight spot is the end of an opcode fetch: the Z80
+  puts the refresh address out on the same clock edge that raises /MREQ, and
+  CE# follows /MREQ a few PIO cycles later, so A0–A12 change roughly 10–20 ns
+  before CE# rises. For a read this starts a new access that is abandoned at
+  once. Nothing is written, and the chip's hidden refresh should not care.
+  Revision 1's SRAM never cared. **Measure on the first board** ([open
+  question 22](#open-questions)).
+- **Input levels:** VIH is VDDQ − 0.4 V, so 2.9 V at 3.3 V. Every input is
+  driven by a 74LVC245, a 74LVC1G32 or an RP2350B GPIO on the same 3.3 V rail
+  into CMOS inputs, so each swings to within millivolts of the rail.
+
+**The firmware** reads GPIO41 before driving anything (pulled up: revision 2;
+revision 1's BAT_EN has a pull-down), then:
+
+- writes the page table's two select bits as CE# low and A21 = page bit 8,
+  instead of one /CE1 low out of two;
+- skips the battery monitor;
+- sets `STATUS` bit 2.
+
+`VERSION` is 5 from this firmware. The same UF2 runs on both revisions.
+
+**On the PCB.** The BGA sits where the two TSOPs were, turned 180° so its data
+and control columns face the controller and U3. Its fan-out is
+pre-routed (`preroute.py`): balls in the middle two columns drop through
+0.5/0.25 mm vias on the diagonals, and the supplies get their own vias, some
+in the corners of the unused DQ8–DQ15 balls. The other vias stay 0.6/0.3. The
+lands are 0.30 mm, which gives the diagonal vias 0.13 mm to copper and 0.255 mm
+from hole to copper. JLCPCB places BGAs on Standard PCBA. The cost of a BGA is
+inspection: X-ray at the factory, and no hand rework at home.
+
 ### The controller
 
 **An RP2350B replaces the CPLD (decided), as the memory map, not the data
@@ -471,14 +578,22 @@ question 4), new registers, settings, all through a firmware update.
 | /INT and /NMI in, through a 74LVC2G34; /NMI out, open-drain (open question 16) | 3 |
 | **Total** | **46 of 48** |
 
+This is revision 1's table. On revision 2 the two /CE1s become the PSRAM's
+CE# and page bit 8 (A21), the battery's two pins become a spare (GPIO40) and
+the revision strap (GPIO41), and the total is the same
+([Revision 2](#revision-2-one-psram-no-battery)).
+
 The data buffer's direction comes from the buffered /RD, not from a pin. The
 two spare GPIOs, 46 and 47, go to test pads TP4 and TP5 (silk "GP46",
 "GP47"), for bench experiments such as a second controller's handshake
-([Bus mastering](#bus-mastering-revision-2)).
+([Bus mastering](#bus-mastering-a-later-board)).
 
 ### Parts
 
-Candidates, with JLCPCB stock on 2026-10-16. Availability is open question 6.
+Revision 1's parts, with JLCPCB stock on 2026-10-16. Availability is open
+question 6. Revision 2 replaces the memory rows and drops the power mux,
+supervisor, battery, battery monitor, chip-enable pull-downs and BHE/BLE links
+([Revision 2](#revision-2-one-psram-no-battery)).
 
 | Function | Part (candidate) | LCSC | Notes |
 |---|---|---|---|
@@ -512,6 +627,8 @@ the chip wants a 100 µs supply ramp and 200 µs before full operation, which
 the RP2350B's boot more than covers.
 
 ### Battery monitor
+
+Revision 1 only.
 
 The coin cell is measured straight off its terminal, before the LM66200,
 through a switch that is off whenever the controller is unpowered or booting,
@@ -934,7 +1051,8 @@ speed. So:
 - **The ROM** runs a small loop, the **mover**, that does what the firmware
   tells it, one operation at a time, over the existing port 0Eh link.
 - **The file system's data lives on the board**, so it survives power-off
-  with the files. The firmware holds only a cache.
+  with the files on revision 1 (on revision 2, until power-off: back it up
+  with `tpi:ram backup`). The firmware holds only a cache.
 
 ### The mover's operations
 
@@ -1076,7 +1194,7 @@ phase 5.
 the way `OPEN #n,"f:name"` opens a file on the SD card: then `PRINT #n`,
 `INPUT #n`, `INKEY$ #n`, `LIST #n` and `CLOSE #n`. The RAM disk becomes
 random-access data storage for BASIC: record files read and written in
-place, kept through power-off by the battery. **Built (2026-11-19)** as
+place, kept through power-off by the battery (revision 1). **Built (2026-11-19)** as
 written below, in the Z80 model and ZEsarUX (tspico-firmware-build#430: the
 ROM's `src/rom/fdd/rchan.asm`, the firmware's `ramdisk.py` slots and
 `tspico.py`'s `RD_RCH*`); not yet on hardware. Where the build settled or
@@ -1423,7 +1541,7 @@ DVI/HDMI out of its HSTX, the AY in the HDMI audio, and a private path to
 the SRAM for Jon's accelerated video:
 [picovideo-merge.md](picovideo-merge.md).
 
-## Bus mastering (revision 2)
+## Bus mastering (a later board)
 
 Not this board. Jon (TS2068 list, 2026-10-20 and 22) proposes REU-style DMA:
 the board taking the bus with /BUSRQ and writing frames from the banks
@@ -1576,8 +1694,10 @@ hardware: neither this board nor the v3 card can run bus cycles.
    address-in-address, with the v3 card and PicoVideo both plugged in.
    **Passed (2026-11-20)** with the v3 card (`mbmem`; PicoVideo not yet
    fitted).
-3. Battery: fill the board, power off for a day, verify; measure the standby
-   current.
+3. Battery (revision 1): fill the board, power off for a day, verify;
+   measure the standby current. Revision 2 instead: fill the board, press
+   RUN, verify (the PSRAM must keep everything across a controller reset),
+   and run `tpi:ram backup`, a power cycle and `tpi:ram restore` end to end.
 4. Power-fail: switch off during a long `SAVE "r:"`. Other files must survive;
    the one being written may be lost. **Passed (2026-11-20)**
    (`firmware/controller/basic/mbcut.bas`): `SAVE "r:long" CODE 32768,32000`
@@ -2058,6 +2178,15 @@ reference for what it changes.
     fast entry but not a cursor or a buffer (`INPUT #` was not timed). `f:`
     gets the fast entry only: its 64-byte buffer and `tpi:chwr` exchange
     are as they were. Raised by David (2026-11-19).
+
+22. **Revision 2's PSRAM on the first board.** Before trusting the RAM disk
+    to it ([Revision 2](#revision-2-one-psram-no-battery)): scope CE#
+    (GPIO28) against A0 and /MREQ at the end of an opcode fetch from a
+    mapped chunk, where the refresh address arrives 10–20 ns before CE#
+    rises; run `mbmem` for hours with the Z80 executing from banks (fetch
+    after fetch is the case that stresses it); run the bring-up page test,
+    then RUN and `c` to check the contents survive a controller reset; and
+    check the BGA's X-ray report from JLCPCB. Raised 2026-12-21.
 
 ## Sources
 

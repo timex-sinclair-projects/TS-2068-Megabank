@@ -27,7 +27,7 @@ PARTS = {
     ("4.7u", "C_0402_1005Metric"): ("CL05A475MP5NRNC", "C23733", "basic, X5R 10V, 0402 as in the RP2350 design guide"),
     ("10u", C6): ("CL10A106KP8NNNC", "C19702", "basic, X5R 10V"),
     # ---- semiconductors ------------------------------------------------------
-    ("CY62167EV30LL-45ZXIT", "TSOP-I-48_18.4x12mm_P0.5mm"): ("CY62167EV30LL-45ZXIT", "C511152", "extended, Infineon; 42 in stock 2026-10-18 (thin). Alternate CY62167DV30LL-55ZXIT C2956479 (168), same footprint, R13/R14 DNP"),
+    ("IS66WVE4M16EBLL-70BLI", "TFBGA-48_6x8mm_Layout6x8_P0.75mm"): ("IS66WVE4M16EBLL-70BLI", "C1350157", "extended, ISSI 64 Mbit async PSRAM, used as 4M x 8; 657 in stock 2026-12-21"),
     ("RP2350B", "QFN-80-1EP_10x10mm_P0.4mm_EP3.4x3.4mm"): ("RP2350B", "C42415655", "extended"),
     ("GD25Q128ESIGR", "SOIC-8_5.3x5.3mm_P1.27mm"): ("GD25Q128ESIGR", "C2928891", "extended, as v3"),
     ("74LVC245APW", T20): ("74LVC245APW,118", "C6082", "extended, Nexperia, as v3"),
@@ -36,10 +36,6 @@ PARTS = {
     ("SN74LVC1G32DBVR", "SOT-23-5"): ("SN74LVC1G32DBVR", "C10096", "extended, TI"),
     ("TLV1117LV33", "SOT-223-3_TabPin2"): ("TLV1117LV33DCYR", "C15578", "extended, TI, as v3"),
     ("ME6211C12M5G-N", "SOT-23-5"): ("ME6211C12M5G-N", "C236672", "Microne, 1.2 V LDO for DVDD in place of the RP2350's switcher and its Abracon inductor (as on the OpenSpand card)"),
-    ("TPS3839G33", "SOT-23"): ("TPS3839G33DBZR", "C485802", "extended, TI, 3.08 V, push-pull active low"),
-    ("LM66200", "SOT-583-8"): ("LM66200DRLR", "C3235556", "extended, TI"),
-    ("AO3401A", "SOT-23"): ("AO3401A", "C15127", "basic"),
-    ("AO3400A", "SOT-23"): ("AO3400A", "C20917", "basic"),
     ("SS34", "D_SMA"): ("SS34", "C8678", "basic, MDD"),
     ("12MHz", "Crystal_SMD_3225-4Pin_3.2x2.5mm"): ("ABM8-272-T3", "C20625731", "extended, Abracon, CL 10 pF, as v3"),
     # ---- electromechanical ---------------------------------------------------
@@ -47,7 +43,6 @@ PARTS = {
     ("RUN", "SW_Push_1P1T_XKB_TS-1187A"): ("TS-1187A-B-A-B", "C318884", "basic, XKB"),
     ("BOOTSEL", "SW_Push_1P1T_XKB_TS-1187A"): ("TS-1187A-B-A-B", "C318884", "basic, XKB"),
     ("WP", "SW_SPDT_Shouhan_MSK12C02"): ("MSK12C02", "C431540", "extended, SHOU HAN slide switch"),
-    ("CR2032", "BatteryHolder_Keystone_3034_1x20mm"): ("3034TR", "C5213768", "extended, Keystone, the footprint's own part, as on the OpenSpand card, where JLCPCB placed it; 654 in stock 2026-11-07. The Q&J CR2032-BS-6-1 (C70377) forced Standard PCBA. Fallback: DigiKey 36-3034-ND by hand"),
 }
 
 

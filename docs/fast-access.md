@@ -152,7 +152,7 @@ A frame store should not go through files. Machine code writes `OWN` and
 `SUB` itself ([Programming it](spec.md#programming-it)), has up to 32K of
 the board at 8000h–FFFFh at a time, and copies into the display file. The
 SCLD draws only from the 2068's own RAM, so every frame shown is a copy;
-Jon's bus-mastering proposal ([revision 2](spec.md#bus-mastering-revision-2))
+Jon's bus-mastering proposal ([a later board](spec.md#bus-mastering-a-later-board))
 is the way round that, and is not this board.
 
 **Sizes.** A standard screen is 6912 bytes. The extended colour mode is two

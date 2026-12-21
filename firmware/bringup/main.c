@@ -11,8 +11,14 @@
  * (docs/spec.md, Testing, "On hardware" 2).
  *
  * Safe state, held throughout: the data buffer off (nDOE high), /BE and /NMI
- * released (BE_REQ, NMI_REQ low), Z80 writes inhibited (WINH high), both
- * SRAMs deselected (nCE1_0/1 high), the battery monitor off (BAT_EN low).
+ * released (BE_REQ, NMI_REQ low), Z80 writes inhibited (WINH high), the
+ * memory deselected (nCE1_0/1 high), the battery monitor off (BAT_EN low).
+ *
+ * Both board revisions (docs/spec.md, "Revisions"), told apart by GPIO41 at
+ * start: pulled down (BAT_EN) on revision 1, two SRAMs and a battery; pulled
+ * up (R55) on revision 2, one PSRAM (GP28 its CE#, GP29 page bit 8 = A21) and
+ * no battery. The PSRAM's CE# and WE# may stay low for 8 us at most (tCEM),
+ * so every bench access runs with interrupts off and deselects at once.
  */
 #include <stdarg.h>
 #include <stdio.h>
@@ -26,6 +32,7 @@
 #include "hardware/adc.h"
 #include "hardware/clocks.h"
 #include "hardware/flash.h"
+#include "hardware/sync.h"
 
 // ---- pins (hardware/README.md, "GPIO map") -----------------------------------
 
@@ -37,13 +44,13 @@
 #define PIN_NRESET_L 25
 #define PIN_NDOE     26  // R2 pull-up
 #define PIN_BE_REQ   27  // R1 pull-down
-#define PIN_NCE1_0   28  // R10 pull-down
-#define PIN_NCE1_1   29  // R11 pull-down
+#define PIN_NCE1_0   28  // R10: pull-down (revision 1), pull-up (revision 2: nCE)
+#define PIN_NCE1_1   29  // R11 pull-down (revision 1); revision 2: PA21, no strap
 #define PIN_PA13     30  // PA13-PA20: 30-37
 #define PIN_WINH     38  // R12 pull-up
 #define PIN_NWP      39  // SW5 to ground; internal pull-up
 #define PIN_BAT_ADC  40  // ADC0
-#define PIN_BAT_EN   41  // pull-down (spec's R4, R54 here)
+#define PIN_BAT_EN   41  // pull-down (spec's R4, R54 here); revision 2: REV2, R55 pull-up
 #define PIN_NBE_L    42
 #define PIN_NINT_L   43
 #define PIN_NNMI_L   44
@@ -58,14 +65,26 @@ typedef struct {
     const char *strap;
 } out_pin_t;
 
-// Outputs with a strap resistor: driven to the strap's level.
-static const out_pin_t STRAPS[] = {
+static bool rev2;  // GPIO41 pulled up at start: one PSRAM, no battery
+
+// Outputs with a strap resistor: driven to the strap's level. Revision 1.
+static const out_pin_t STRAPS_R1[] = {
     {PIN_NDOE, "nDOE", 1, "R2 pull-up"},
     {PIN_BE_REQ, "BE_REQ", 0, "R1 pull-down"},
     {PIN_NCE1_0, "nCE1_0", 0, "R10 pull-down"},
     {PIN_NCE1_1, "nCE1_1", 0, "R11 pull-down"},
     {PIN_WINH, "WINH", 1, "R12 pull-up"},
     {PIN_BAT_EN, "BAT_EN", 0, "R54 pull-down"},
+    {PIN_NMI_REQ, "NMI_REQ", 0, "R4 pull-down"},
+};
+
+// Revision 2: nCE pulled up, GP29 (PA21) has none, GPIO41 is the strap itself.
+static const out_pin_t STRAPS_R2[] = {
+    {PIN_NDOE, "nDOE", 1, "R2 pull-up"},
+    {PIN_BE_REQ, "BE_REQ", 0, "R1 pull-down"},
+    {PIN_NCE1_0, "nCE", 1, "R10 pull-up"},
+    {PIN_WINH, "WINH", 1, "R12 pull-up"},
+    {PIN_BAT_EN, "REV2", 1, "R55 pull-up"},
     {PIN_NMI_REQ, "NMI_REQ", 0, "R4 pull-down"},
 };
 
@@ -88,12 +107,18 @@ static void board_safe_init(void) {
     out(PIN_BE_REQ, 0);
     out(PIN_NMI_REQ, 0);
     out(PIN_WINH, 1);
-    // Both SRAMs deselected (the pull-downs would select them), so nothing
-    // but us can drive SD0-SD7.
+    // The memory deselected (revision 1's pull-downs would select the SRAMs),
+    // so nothing but us can drive SD0-SD7.
     out(PIN_NCE1_0, 1);
-    out(PIN_NCE1_1, 1);
+    // The revision strap, read before GPIO41 is driven: revision 1's BAT_EN
+    // has a 10k pull-down, revision 2's REV2 a 10k pull-up.
+    gpio_init(PIN_BAT_EN);
+    gpio_disable_pulls(PIN_BAT_EN);
+    sleep_us(100);
+    rev2 = gpio_get(PIN_BAT_EN);
+    out(PIN_NCE1_1, rev2 ? 0 : 1);  // revision 2: PA21, an address line
     for (uint p = PIN_PA13; p < PIN_PA13 + 8; p++) out(p, 0);
-    out(PIN_BAT_EN, 0);
+    if (!rev2) out(PIN_BAT_EN, 0);
     // SD bus and bus-side inputs: plain inputs.
     for (uint p = PIN_SD0; p <= PIN_NRESET_L; p++) {
         gpio_init(p);
@@ -109,8 +134,10 @@ static void board_safe_init(void) {
     gpio_pull_down(PIN_GP46);
     gpio_init(PIN_GP47);
     gpio_pull_down(PIN_GP47);
-    adc_init();
-    adc_gpio_init(PIN_BAT_ADC);
+    if (!rev2) {
+        adc_init();
+        adc_gpio_init(PIN_BAT_ADC);
+    }
 }
 
 // True only on the bench: BA0-BA7, nRD_L, nWR_L and nRESET_L all read a
@@ -127,7 +154,7 @@ static bool bench_quiet(void) {
 
 static void sram_deselect(void) {
     gpio_put(PIN_NCE1_0, 1);
-    gpio_put(PIN_NCE1_1, 1);
+    if (!rev2) gpio_put(PIN_NCE1_1, 1);
 }
 
 // ---- reporting --------------------------------------------------------------
@@ -277,14 +304,17 @@ static void test_straps(void) {
     int faults = 0;
     char line[160];
     int o = 0;
-    for (unsigned i = 0; i < count_of(STRAPS); i++) {
-        const out_pin_t *s = &STRAPS[i];
+    const out_pin_t *straps = rev2 ? STRAPS_R2 : STRAPS_R1;
+    unsigned nstraps = rev2 ? count_of(STRAPS_R2) : count_of(STRAPS_R1);
+    for (unsigned i = 0; i < nstraps; i++) {
+        const out_pin_t *s = &straps[i];
         gpio_set_dir(s->pin, GPIO_IN);
         gpio_set_pulls(s->pin, !s->level, s->level);
         sleep_us(200);
         bool got = gpio_get(s->pin);
         gpio_disable_pulls(s->pin);
-        gpio_put(s->pin, i == 2 || i == 3 ? 1 : s->level);  // SRAMs stay deselected
+        if (rev2 && s->pin == PIN_BAT_EN) continue;  // the strap is an input
+        gpio_put(s->pin, s->pin == PIN_NCE1_0 || s->pin == PIN_NCE1_1 ? 1 : s->level);  // memory stays deselected
         gpio_set_dir(s->pin, GPIO_OUT);
         if (got != s->level) {
             printf("    GP%u %s reads %d against the internal pull: %s missing?\n", s->pin, s->name,
@@ -304,14 +334,16 @@ static void test_straps(void) {
 static void test_pins(void) {
     heading("Pins (bridges and stuck lines)");
     if (!gpio_get_out_level(PIN_NDOE) || !gpio_get_out_level(PIN_NCE1_0) ||
-        !gpio_get_out_level(PIN_NCE1_1)) {
-        report(R_FAIL, "bridges", "refusing: the data buffer or an SRAM is enabled");
+        (!rev2 && !gpio_get_out_level(PIN_NCE1_1))) {
+        report(R_FAIL, "bridges", "refusing: the data buffer or the memory is enabled");
         return;
     }
-    uint pins[18];
+    uint pins[20];
     unsigned n = 0;
     for (uint p = PIN_SD0; p < PIN_SD0 + 8; p++) pins[n++] = p;
     for (uint p = PIN_PA13; p < PIN_PA13 + 8; p++) pins[n++] = p;
+    if (rev2) pins[n++] = PIN_NCE1_1;  // PA21: an address input only
+    if (rev2) pins[n++] = PIN_BAT_ADC;  // GPIO40: spare on revision 2
     pins[n++] = PIN_GP46;
     pins[n++] = PIN_GP47;
 
@@ -379,6 +411,11 @@ static void test_bus_inputs(void) {
 // ---- battery and switch -----------------------------------------------------
 
 static void test_battery(void) {
+    if (rev2) {
+        heading("Battery");
+        report(R_INFO, "battery", "revision 2 has none: the PSRAM keeps its contents only while powered");
+        return;
+    }
     heading("Battery (BT1) and monitor (Q1, Q2, R51-R54)");
     float off = adc_volts(0, 64) * 2;
     gpio_put(PIN_BAT_EN, 1);
@@ -441,22 +478,24 @@ static void monitor_wp(void) {
 // (its ~OE) happens to sit low. Pulling the 2068's /RD finger to ground
 // through 1k makes nRD_L low on purpose.
 static void probe_sram(void) {
-    heading("SRAM probe (not a memory test)");
-    for (int chip = 0; chip < 2; chip++) {
+    heading("Memory probe (not a memory test)");
+    for (int chip = 0; chip < (rev2 ? 1 : 2); chip++) {
         uint ce = chip ? PIN_NCE1_1 : PIN_NCE1_0;
+        uint32_t irq = save_and_disable_interrupts();  // revision 2: CE# low under 8 us
         uint8_t up, down;
         int nrd;
         sram_deselect();
         gpio_put(ce, 0);
-        sleep_us(10);
+        busy_wait_us(rev2 ? 1 : 10);
         nrd = gpio_get(PIN_NRD_L);
         for (uint p = PIN_SD0; p < PIN_SD0 + 8; p++) gpio_pull_up(p);
-        sleep_us(50);
+        busy_wait_us(rev2 ? 3 : 50);
         up = (gpio_get_all64() >> PIN_SD0) & 0xff;
         for (uint p = PIN_SD0; p < PIN_SD0 + 8; p++) gpio_pull_down(p);
-        sleep_us(50);
+        busy_wait_us(rev2 ? 3 : 50);
         down = (gpio_get_all64() >> PIN_SD0) & 0xff;
         sram_deselect();
+        restore_interrupts(irq);
         for (uint p = PIN_SD0; p < PIN_SD0 + 8; p++) gpio_disable_pulls(p);
         uint8_t driven = ~(up ^ down);
         report(R_INFO, chip ? "U11" : "U10",
@@ -485,14 +524,21 @@ static void sd_release(void) { gpio_set_dir_in_masked(0xff << PIN_SD0); }
 
 static uint8_t sd_read(void) { return (gpio_get_all64() >> PIN_SD0) & 0xff; }
 
-static void sram_page(unsigned page) {  // 0-511: bit 8 picks the chip
+// 0-511. Revision 1: bit 8 picks the chip. Revision 2: bit 8 is A21 (GP29).
+static void sram_page(unsigned page) {
     sram_deselect();
     gpio_put_masked64(0xffull << PIN_PA13, (uint64_t)(page & 0xff) << PIN_PA13);
-    gpio_put(page & 0x100 ? PIN_NCE1_1 : PIN_NCE1_0, 0);
+    if (rev2) {
+        gpio_put(PIN_NCE1_1, page >> 8 & 1);
+        gpio_put(PIN_NCE1_0, 0);
+    } else {
+        gpio_put(page & 0x100 ? PIN_NCE1_1 : PIN_NCE1_0, 0);
+    }
     busy_wait_us(1);
 }
 
 static void sram_write(unsigned page, uint8_t v) {
+    uint32_t irq = save_and_disable_interrupts();  // revision 2: CE# low under 8 us
     sram_page(page);
     gpio_put(PIN_WINH, 0);  // ~WE low: the chip stops driving SD
     busy_wait_us(1);
@@ -502,13 +548,16 @@ static void sram_write(unsigned page, uint8_t v) {
     busy_wait_us(1);
     sd_release();
     sram_deselect();
+    restore_interrupts(irq);
 }
 
 static uint8_t sram_read(unsigned page) {
+    uint32_t irq = save_and_disable_interrupts();
     sram_page(page);
     busy_wait_us(1);
     uint8_t v = sd_read();
     sram_deselect();
+    restore_interrupts(irq);
     return v;
 }
 
@@ -545,7 +594,8 @@ static void test_sram(void) {
             }
         }
     }
-    report(dbad ? R_FAIL : R_PASS, "data", "walking 1s and 0s on SD0-SD7, both chips: %d bad", dbad);
+    report(dbad ? R_FAIL : R_PASS, "data", "walking 1s and 0s on SD0-SD7, %s: %d bad",
+           rev2 ? "both halves (A21 low, high)" : "both chips", dbad);
 
     // Page bits and chip select: a distinct byte in every page, then its inverse.
     int pbad = 0;
@@ -560,7 +610,8 @@ static void test_sram(void) {
             }
         }
     }
-    report(pbad ? R_FAIL : R_PASS, "pages", "512 pages x 2 patterns (PA13-PA20, nCE1_0/1): %d bad", pbad);
+    report(pbad ? R_FAIL : R_PASS, "pages", "512 pages x 2 patterns (PA13-PA20, %s): %d bad",
+           rev2 ? "PA21" : "nCE1_0/1", pbad);
     gpio_put_masked64(0xffull << PIN_PA13, 0);
 }
 
@@ -607,6 +658,7 @@ static uint8_t keep_pattern(unsigned page, uint32_t seed) {
 }
 
 static float cell_volts(void) {
+    if (rev2) return 0.0f;
     gpio_put(PIN_BAT_EN, 1);
     sleep_ms(25);
     float v = adc_volts(0, 64) * 2;
@@ -623,7 +675,7 @@ static void keep_write(void) {
         return;
     }
     float v = cell_volts();
-    if (v < 2.0f) {
+    if (!rev2 && v < 2.0f) {
         report(R_FAIL, "keep", "cell reads %.2f V: fit a CR2032 first", v);
         return;
     }
@@ -643,9 +695,14 @@ static void keep_write(void) {
     memcpy(buf, &f, sizeof f);
     keep_job_t j = {false, buf};
     flash_safe_execute(keep_flash_job, &j, 1000);
-    report(keep_flag() ? R_PASS : R_FAIL, "keep",
-           "512 pages written and verified, seed %08lx, cell %.3f V. Unplug USB now; plug back in "
-           "and connect to check.", f.seed, v);
+    if (rev2)
+        report(keep_flag() ? R_PASS : R_FAIL, "keep",
+               "512 pages written and verified, seed %08lx. Revision 2 has no battery: press RUN (not "
+               "unplug) and connect again, to check the PSRAM keeps them across a controller reset.", f.seed);
+    else
+        report(keep_flag() ? R_PASS : R_FAIL, "keep",
+               "512 pages written and verified, seed %08lx, cell %.3f V. Unplug USB now; plug back in "
+               "and connect to check.", f.seed, v);
 }
 
 static const struct keep_flag_s *keep_flag_any(void) { return keep_flag(); }
@@ -846,7 +903,8 @@ static void bus_monitor(int windows) {
 
 static void run_auto(void) {
     n_pass = n_fail = n_look = 0;
-    printf("\nMegabank bring-up (USB only): automatic tests\n");
+    printf("\nMegabank bring-up (USB only), board revision %d (%s): automatic tests\n", rev2 ? 2 : 1,
+           rev2 ? "PSRAM, no battery" : "SRAM, battery");
     keep_check();  // before anything else touches the SRAM
     test_system();
     test_flash();
@@ -870,7 +928,7 @@ static void help(void) {
            "  w       write-protect switch monitor (15 s)\n"
            "  m       SRAM probe (not a memory test)\n"
            "  t       SRAM page test (bench: one byte per page)\n"
-           "  k c     retention: write a pattern (then unplug), check it\n"
+           "  k c     retention: write a pattern (then unplug, or RUN on revision 2), check it\n"
            "  z [n]   bus monitor in a 2068, n 1 s windows (default 5; a key stops it)\n"
            "  u       reboot to BOOTSEL (USB drive)\n"
            "  h       this help\n");

@@ -18,8 +18,15 @@
  *
  * Settings: BASE and SIZE live in the last sector of the controller's flash
  * (spec, "The controller"; open question 11), set from the console with `S`.
- * With nothing valid there they are 1 and 64. The battery is measured at boot
- * and every hour after (spec, "Battery monitor"), and on `v`.
+ * With nothing valid there they are 1 and 64.
+ *
+ * Two board revisions, told apart at boot by GPIO41 (spec, "Revisions"):
+ *  - revision 1: two CY62167 SRAMs on a battery. GP28/GP29 are the chips'
+ *    ~CE1s, and GPIO41 is BAT_EN, pulled down. The battery is measured at
+ *    boot, every hour after (spec, "Battery monitor"), and on `v`.
+ *  - revision 2: one IS66WVE4M16 PSRAM, no battery. GP28 is its CE#, GP29 is
+ *    page bit 8 (address A21), and GPIO41 is pulled up (R55). STATUS bit 2
+ *    says the memory does not survive power-off.
  */
 #include <stdio.h>
 #include <string.h>
@@ -52,18 +59,20 @@
 #define PIN_NRESET   25
 #define PIN_NDOE     26
 #define PIN_BE_REQ   27
-#define PIN_NCE1_0   28
+#define PIN_NCE1_0   28   // revision 2: nCE
+#define PIN_PA21     29   // revision 2 (revision 1: nCE1_1)
 #define PIN_WINH     38
 #define PIN_NWP      39
 #define PIN_BAT_ADC  40
-#define PIN_BAT_EN   41
+#define PIN_BAT_EN   41   // revision 1
+#define PIN_REV2     41   // revision 2: pulled up
 #define PIN_NMI_REQ  45
 #define PIN_NBE_L    42
 
 #define PAGE_PINS    11   // GP28-GP38
 #define PAGE_IDLE    0x7ffu
 
-#define VERSION      4
+#define VERSION      5
 #define SYS_KHZ      250000
 
 // ---- state -------------------------------------------------------------------
@@ -72,6 +81,7 @@ static uint8_t own[8], sub[8], wprot, sel;
 static volatile uint8_t base = 1, size = 64;
 static bool settings_from_flash;   // false: the defaults
 static volatile bool battery_low;
+static bool rev2;                  // one PSRAM, no battery (GPIO41 pulled up at boot)
 static volatile bool rom_lock = false;   // `k`: the chunk 0-1 lock, off at start-up
 static bool wp_on;
 
@@ -104,9 +114,12 @@ static void __not_in_flash_func(update_chunk)(unsigned c) {
     bool ours = owned(c);
     if (ours) {
         unsigned page = (unsigned)(own[c] - base) * 8 + sub[c];  // 0-511
-        unsigned chip = page >> 8;
+        unsigned hi = page >> 8;
         bool inhibit = (wprot >> c & 1) || wp_on;
-        entry = (chip != 0) | (chip != 1) << 1 | (page & 0xff) << 2 | (uint32_t)inhibit << 10;
+        // GP28, GP29: revision 1 picks one of two chips with their ~CE1s;
+        // revision 2 enables its one chip and puts page bit 8 out as A21.
+        uint32_t sel2 = rev2 ? (uint32_t)hi << 1 : (uint32_t)((hi != 0) | (hi != 1) << 1);
+        entry = sel2 | (page & 0xff) << 2 | (uint32_t)inhibit << 10;
     }
     page_table[c] = entry;
     pio_bus->instr_mem[off_be + c] =
@@ -132,7 +145,7 @@ static uint8_t __not_in_flash_func(reg_read)(uint8_t r) {
     if (r < 16) return sub[r - 8];
     switch (r) {
     case 0x10: return wprot;
-    case 0x11: return (wp_on ? 1 : 0) | (battery_low ? 2 : 0);
+    case 0x11: return (wp_on ? 1 : 0) | (battery_low ? 2 : 0) | (rev2 ? 4 : 0);
     case 0x12: return 0xa5;
     case 0x13: return 0x5a;
     case 0x14: return base;
@@ -263,8 +276,14 @@ static void board_safe_init(void) {
     out_pin(PIN_NDOE, 1);
     out_pin(PIN_BE_REQ, 0);
     out_pin(PIN_NMI_REQ, 0);
-    for (uint p = PIN_NCE1_0; p <= PIN_WINH; p++) out_pin(p, 1);  // SRAMs off, writes inhibited
-    out_pin(PIN_BAT_EN, 0);
+    for (uint p = PIN_NCE1_0; p <= PIN_WINH; p++) out_pin(p, 1);  // memory off, writes inhibited
+    // The revision strap: revision 2 pulls GPIO41 up (R55); on revision 1 it is
+    // BAT_EN with a 10k pull-down, and becomes an output once read.
+    gpio_init(PIN_REV2);
+    gpio_disable_pulls(PIN_REV2);
+    sleep_us(100);
+    rev2 = gpio_get(PIN_REV2);
+    if (!rev2) out_pin(PIN_BAT_EN, 0);
     for (uint p = PIN_SD0; p <= PIN_NRESET; p++) {
         gpio_init(p);
         gpio_disable_pulls(p);
@@ -275,8 +294,10 @@ static void board_safe_init(void) {
     }
     gpio_init(PIN_NWP);
     gpio_pull_up(PIN_NWP);
-    adc_init();
-    adc_gpio_init(PIN_BAT_ADC);
+    if (!rev2) {
+        adc_init();
+        adc_gpio_init(PIN_BAT_ADC);
+    }
 }
 
 static void bus_start(void) {
@@ -458,7 +479,7 @@ static void la_rows(int from, int to, int t0, uint ns_x10) {
     static const struct { const char *name; uint8_t gpio; } rows[] = {
         {"/MREQ", PIN_NMREQ}, {"/RD", PIN_NRD}, {"/WR", PIN_NWR}, {"/RFSH", PIN_NRFSH}, {"/M1", PIN_NM1},
         {"BE_REQ", PIN_BE_REQ}, {"/BE bus", PIN_NBE_L}, {"nDOE", PIN_NDOE},
-        {"/CE1_0", PIN_NCE1_0}, {"/CE1_1", PIN_NCE1_0 + 1}, {"WINH", PIN_WINH},
+        {"/CE1_0 /CE", PIN_NCE1_0}, {"/CE1_1 A21", PIN_NCE1_0 + 1}, {"WINH", PIN_WINH},
     };
     const unsigned nrows = sizeof rows / sizeof rows[0];
     if (from < 0) from = 0;
@@ -467,7 +488,7 @@ static void la_rows(int from, int to, int t0, uint ns_x10) {
     for (unsigned r = 0; r < nrows; r++) {
         uint g = rows[r].gpio;
         if (g < la_sh || g >= la_sh + 32) continue;
-        printf("  %-8s", rows[r].name);
+        printf("  %-10s", rows[r].name);
         for (int i = from; i + 1 < to; i += 2) {
             int x = S(i, g), y = S(i + 1, g);
             putchar(i == t0 || i + 1 == t0 ? '|' : x != y ? 'x' : x ? '-' : '_');
@@ -478,7 +499,7 @@ static void la_rows(int from, int to, int t0, uint ns_x10) {
     for (unsigned r = 0; r < nrows; r++) {
         uint g = rows[r].gpio;
         if (g < la_sh || g >= la_sh + 32) continue;
-        printf("  %-8s %s", rows[r].name, S(from, g) ? "hi" : "lo");
+        printf("  %-10s %s", rows[r].name, S(from, g) ? "hi" : "lo");
         for (int i = from + 1; i < to; i++)
             if (S(i, g) != S(i - 1, g))
                 printf("  %s%+d", S(i, g) ? "^" : "v", (int)((i - t0) * (int)ns_x10) / 10);
@@ -825,8 +846,9 @@ static float battery_volts(void) {
 #define BATTERY_LOW_V   2.5f
 #define BATTERY_EVERY_S 3600
 
-// Measures the battery and sets STATUS bit 1 from it.
+// Measures the battery and sets STATUS bit 1 from it. Revision 2 has none.
 static float battery_check(void) {
+    if (rev2) return 0.0f;
     float v = battery_volts();
     battery_low = v < BATTERY_LOW_V;
     return v;
@@ -974,12 +996,12 @@ static void show_diag(void) {
 }
 
 static void help(void) {
-    printf("\nMegabank controller v%d, clk_sys %lu MHz. Commands:\n"
+    printf("\nMegabank controller v%d, board revision %d (%s), clk_sys %lu MHz. Commands:\n"
            "  r   registers and counters\n"
            "  l   log of register writes\n"
            "  d   diagnostics: page SM, DMA, page pins\n"
            "  mCB OWN of chunk C = bank B (digits)\n"
-           "  v   battery (and STATUS bit 1)\n"
+           "  v   battery (and STATUS bit 1; revision 1 only)\n"
            "  S   settings: BASE and SIZE, kept in flash\n"
            "  c   capture a mapped write (and a read): /MREQ /RD /WR /BE ... timing\n"
            "  C   capture a mapped read, with the data lines (SD0-7) and A7-A0\n"
@@ -991,7 +1013,8 @@ static void help(void) {
            "  P   with the 2068 in reset: the same under the capture (LA self-test)\n"
            "  k   toggle the chunk 0-1 lock (off at start-up; on: the board never answers there)\n"
            "  u   reboot to BOOTSEL\n",
-           VERSION, (unsigned long)(clock_get_hz(clk_sys) / 1000000));
+           VERSION, rev2 ? 2 : 1, rev2 ? "PSRAM, no battery" : "SRAM, battery",
+           (unsigned long)(clock_get_hz(clk_sys) / 1000000));
 }
 
 int main(void) {
@@ -1030,6 +1053,10 @@ int main(void) {
             break;
         }
         case 'v': {
+            if (rev2) {
+                printf("\nrevision 2: no battery; the PSRAM keeps its contents only while powered\n");
+                break;
+            }
             float v = battery_check();
             printf("\nbattery %.3f V%s\n", v, battery_low ? ": LOW (STATUS bit 1)" : "");
             break;
