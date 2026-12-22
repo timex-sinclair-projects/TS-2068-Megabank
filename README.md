@@ -48,6 +48,8 @@ shape as the TS-Pico v3. The PSRAM (U10, right of centre) shows as its bare
 ball lands, since its footprint has no 3D model. Underside:
 [docs/images/megabank-bottom.png](docs/images/megabank-bottom.png).*
 
+A 3D-printable case by Joe VandeZande is in [hardware/case/](hardware/case/README.md).
+
 ## Where the work lives
 
 | Part | Repository |
@@ -98,6 +100,6 @@ on a 2068 with a TS-Pico answers the board's ports, FCh and FDh.
 
 | What | Licence | File |
 |---|---|---|
-| Hardware design files: schematic and PCB | CERN Open Hardware Licence v2, Permissive (CERN-OHL-P-2.0) | [LICENSE-hardware.txt](LICENSE-hardware.txt) |
+| Hardware design files: schematic, PCB and case | CERN Open Hardware Licence v2, Permissive (CERN-OHL-P-2.0) | [LICENSE-hardware.txt](LICENSE-hardware.txt) |
 | Software: the board's controller firmware (RP2350B), tools and test programs | MIT | [LICENSE](LICENSE) |
 | Documentation (`docs/`, this README) | Creative Commons Attribution 4.0 (CC BY 4.0) | [LICENSE-docs.txt](LICENSE-docs.txt) |
